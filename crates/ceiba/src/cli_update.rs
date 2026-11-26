@@ -513,10 +513,13 @@ mod tests {
         fn runner(&self) -> Runner {
             let bin = self.bin.clone();
             Arc::new(move |argv: &[String], timeout: Duration, capture: &Path| {
-                let mut shell = vec![
-                    "/bin/sh".to_string(),
-                    bin.join(&argv[0]).to_string_lossy().into_owned(),
-                ];
+                let script = bin.join(&argv[0]);
+                let mut shell = if script.is_file() {
+                    vec!["/bin/sh".to_string()]
+                } else {
+                    Vec::new()
+                };
+                shell.push(script.to_string_lossy().into_owned());
                 shell.extend(argv[1..].iter().cloned());
                 run_process(&shell, timeout, capture)
             })
@@ -620,7 +623,9 @@ mod tests {
         let error = fake.check(Agent::Codex).unwrap_err();
         assert_eq!(error.installed, None);
         assert!(
-            error.reason.starts_with("codex --version: exit 127"),
+            error
+                .reason
+                .starts_with("codex --version: not found on PATH"),
             "{}",
             error.reason
         );
