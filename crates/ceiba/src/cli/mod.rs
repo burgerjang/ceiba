@@ -35,8 +35,8 @@ Commands:
   hook           Answer one hook event of a session; sessions call this, people do not
 
 Options:
-  -h, --help     Print this help
-  -V, --version  Print the version";
+  -h, --help         Print this help
+  -v, -V, --version  Print the version";
 
 /// What one invocation asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -164,7 +164,7 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Invocation {
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     match args.first().map(String::as_str) {
-        Some("-V" | "--version") => Invocation::Version,
+        Some("-v" | "-V" | "--version") => Invocation::Version,
         Some("-h" | "--help") => Invocation::Help,
         Some("--all") => Invocation::Screen,
         Some("pack") => parse_pack(&args[1..]),
@@ -229,6 +229,7 @@ mod tests {
 
     #[test]
     fn version_flags_ask_for_the_version() {
+        assert_eq!(parsed(&["-v"]), Invocation::Version);
         assert_eq!(parsed(&["-V"]), Invocation::Version);
         assert_eq!(parsed(&["--version"]), Invocation::Version);
         assert_eq!(VERSION, "ceiba 0.0.1");
@@ -244,7 +245,7 @@ mod tests {
 
     #[test]
     fn anything_else_opens_the_screen() {
-        for args in [&[][..], &["shop"], &["-v"], &["--Version"], &[""]] {
+        for args in [&[][..], &["shop"], &["--Version"], &[""]] {
             assert_eq!(parsed(args), Invocation::Screen, "{args:?}");
         }
     }
