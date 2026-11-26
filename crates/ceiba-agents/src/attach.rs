@@ -173,14 +173,18 @@ mod tests {
         for body in ["kill -9 $$", "exit 1", "exit 134"] {
             let (code, _, reason) = run(body, "PreToolUse");
             assert_eq!(code, Some(2), "`{body}` blocks the call");
+            let lines: Vec<&str> = reason.trim_end().lines().collect();
+            let last = lines.last().copied().unwrap_or("");
             assert!(
-                reason.starts_with(
+                last.starts_with(
                     "Ceiba could not check this call: the hook program ended with code "
-                ) && reason
-                    .trim_end()
-                    .ends_with("Fix the rules or restart the pane.")
-                    && reason.trim_end().lines().count() == 1,
+                ) && last.ends_with("Fix the rules or restart the pane."),
                 "{body}: {reason}"
+            );
+            let notice = if body.starts_with("kill") { 1 } else { 0 };
+            assert!(
+                lines.len() <= 1 + notice,
+                "only the notice of dash about a killed program may come first: {body}: {reason}"
             );
         }
         assert_eq!(
