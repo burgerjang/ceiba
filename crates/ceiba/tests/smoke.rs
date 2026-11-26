@@ -1167,9 +1167,12 @@ fn i_keeps_an_old_session_in_the_list() {
     ceiba.key(ENTER);
     let launch = world.wait_launches(1).remove(0);
     assert!(launch.has(&["--resume", CLAUDE_OLD]), "{launch:?}");
+    ceiba.expect(&format!("PANE-READY {}", launch.pane));
     ceiba.key(CTRL_Q);
-    ceiba.wait("both rows", STEP, |text| {
-        text.contains(ALFA) && text.contains(DELTA)
+    ceiba.wait("both rows in the list", STEP, |text| {
+        !text.contains("─ Find ") && text.contains(ALFA) && text.contains(DELTA)
     });
-    assert!(header(&ceiba).contains("2 active of 2"), "{}", ceiba.text());
+    ceiba.wait("the count of both", STEP, |text| {
+        text.contains("2 active of 2")
+    });
 }
