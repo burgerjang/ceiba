@@ -339,8 +339,8 @@ fn enter_resumes_a_claude_session_in_its_folder_with_the_rules_attached() {
     assert!(Path::new(launch.get("CEIBA_RULES")).is_dir(), "{launch:?}");
     assert_eq!(
         launch.get("size"),
-        "35 109",
-        "beside the navigator, right of the R3 rail"
+        "32 109",
+        "beside the navigator, right of the R3 rail, above the usage of two accounts"
     );
     let text = ceiba.expect("claude · default · CLI default");
     assert!(
@@ -657,6 +657,59 @@ fn tab_shift_tab_and_ctrl_w_switch_between_panes() {
     assert!(column(&text, "thirdtext") < 56, "{text}");
 }
 
+/// The usage of every account stands under the open panes too, the same rows as in the list, and the panes still fit the screen.
+#[test]
+fn the_usage_of_every_account_stands_under_the_open_panes() {
+    let world = two();
+    let mut ceiba = Ceiba::list(&world, &[]);
+    let list = ceiba.wait("the usage in the list", STEP, |text| {
+        text.lines()
+            .any(|line| line.starts_with("  claude  default"))
+            && text
+                .lines()
+                .any(|line| line.starts_with("  codex   default"))
+    });
+    let rows_of = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| {
+                line.starts_with("  claude  default") || line.starts_with("  codex   default")
+            })
+            .map(|line| {
+                line.split_whitespace()
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    };
+    let first = open_selected(&mut ceiba, &world, 1);
+    ceiba.key(CTRL_X);
+    ceiba.expect("active of");
+    ceiba.key(DOWN);
+    let second = open_selected(&mut ceiba, &world, 2);
+    let (one, two) = (
+        format!("PANE-READY {}", first.pane),
+        format!("PANE-READY {}", second.pane),
+    );
+    let panes = ceiba.wait("both panes with the usage under them", STEP, |text| {
+        text.contains(&one)
+            && text.contains(&two)
+            && text.lines().any(|line| line.starts_with("── usage ──"))
+    });
+    assert_eq!(rows_of(&panes), rows_of(&list), "{panes}");
+    let lines: Vec<&str> = panes.lines().collect();
+    let rule = lines
+        .iter()
+        .position(|line| line.starts_with("── usage ──"))
+        .expect("the usage rule");
+    assert_eq!(
+        rule + 3,
+        lines.len() - 1,
+        "the two account rows, then the keys\n{panes}"
+    );
+    assert!(lines[rule + 3].contains("ctrl-x  list"), "{panes}");
+}
+
 /// `ctrl-q` closes the pane and ends its process; the session stays in the list.
 #[test]
 fn ctrl_q_closes_the_pane_and_the_session_stays_in_the_list() {
@@ -749,8 +802,8 @@ fn a_pane_started_after_a_resize_gets_the_new_size() {
     let launch = open_selected(&mut ceiba, &world, 1);
     assert_eq!(
         launch.get("size"),
-        "22 83",
-        "a narrow screen keeps the top line"
+        "19 83",
+        "a narrow screen keeps the top line and the usage of two accounts"
     );
     ceiba.resize(36, 120);
     ceiba.expect("ctrl-x  list");

@@ -1609,19 +1609,43 @@ impl App {
     pub fn pane_size(&self) -> (u16, u16) {
         let (cols, rows) = self.size;
         let count = self.panes.len() + 1;
-        mouse::body_size(cols, rows, count, count - 1, &self.settings)
+        mouse::body_size(
+            cols,
+            rows,
+            self.usage_rows(rows),
+            count,
+            count - 1,
+            &self.settings,
+        )
+    }
+
+    /// The rows the usage block takes under the panes of a screen `rows` high.
+    pub fn usage_rows(&self, rows: u16) -> u16 {
+        ui::session_usage_height(rows, self.usage.len())
+    }
+
+    /// Reads the usage again; when the number of accounts changed, the usage block under the panes changes height, so every pane is resized.
+    pub fn read_usage(&mut self) {
+        let before = self.usage.len();
+        self.usage = self.sources.usage();
+        if self.usage.len() != before {
+            let (cols, rows) = self.size;
+            self.resize(cols, rows);
+        }
     }
 
     /// Resizes every pane to its place on the current screen; a zoomed pane takes the whole screen.
     pub fn resize(&mut self, cols: u16, rows: u16) {
         self.size = (cols, rows);
         let count = self.panes.len();
+        let footer = self.usage_rows(rows);
         for (index, pane) in self.panes.iter_mut().enumerate() {
             let (rows, cols) = if self.zoomed && index == self.current {
-                let body = mouse::layout(cols, rows, count, Some(index), &self.settings)[0].2;
+                let body =
+                    mouse::layout(cols, rows, footer, count, Some(index), &self.settings)[0].2;
                 (body.height.max(3), body.width.max(10))
             } else {
-                mouse::body_size(cols, rows, count, index, &self.settings)
+                mouse::body_size(cols, rows, footer, count, index, &self.settings)
             };
             pane.pty.resize(rows, cols);
         }
@@ -1766,7 +1790,7 @@ impl App {
                 KeyCode::Char('x') if !self.panes.is_empty() => self.mode = Mode::Session,
                 KeyCode::Char('r') => {
                     self.notice = Some(self.sources.refresh_usage());
-                    self.usage = self.sources.usage();
+                    self.read_usage();
                 }
                 _ => {}
             }
@@ -2827,7 +2851,7 @@ impl App {
             Ok(message) => message,
             Err(error) => format!("cannot change the login: {error}"),
         });
-        self.usage = self.sources.usage();
+        self.read_usage();
         done
     }
 
@@ -2869,7 +2893,7 @@ impl App {
             && keys::shortcut(key).code == KeyCode::Char('r')
         {
             self.notice = Some(self.sources.refresh_usage());
-            self.usage = self.sources.usage();
+            self.read_usage();
             return false;
         }
         match &mut view.step {

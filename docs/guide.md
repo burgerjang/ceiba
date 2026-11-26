@@ -118,6 +118,8 @@ The navigator lists the open panes in a column of 28 cells on the right. Each pa
 
 A pane that works or waits for you has a bar `▌` in its state color at the left edge. The bottom of the navigator counts the panes that run, wait for you or stopped on a limit: `⠋ 1 running`, `! 1 needs you`, `■ 1 limit`. A screen narrower than 100 columns shows the panes in the top line instead.
 
+Under the panes, above the keys, the session screen shows the usage of every account: the same rows as at the bottom of the list. A screen too short for them gives the rows to the panes.
+
 The head line of a pane says `working 1m 12s` while the pane works, `! needs you` while it waits for you, and `limit · resets 13:10` after a usage limit stopped it. Otherwise it shows the CLI, the account and the permission.
 
 `needs you` blinks until you look at that pane: it changes between a yellow background and yellow text twice a second. After you looked, it stays on the yellow background. A new request on that pane blinks again. With motion off it never blinks.

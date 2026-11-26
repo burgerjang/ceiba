@@ -140,7 +140,7 @@ The top line shows the folder, `N active of M` and `? keys`. At the right it sho
 - A purple `◆` before the title marks a session that is in progress. A red `⚠` marks a session that asks for nothing (`bypassPermissions`, Codex `full access`); there the guards are the only check.
 - A red ACCOUNT means the provider blocked that login (`blocked` in the usage area).
 - `g2` after LAST counts refusals. `rules error` in STAGE means a hook failed; `~/.ceiba/logs/hook.log` says why.
-- The usage area at the bottom has one row for each login, Claude first.
+- The usage area at the bottom has one row for each login, Claude first. The session screen shows the same rows under the panes.
 - The pane style, Motion and Blink of `o` apply to the list too:
   - `R3`: a rail in the state color at the left of both rows of an open pane.
   - `N1`: a faint green or yellow background on a pane that works or needs you. The cursor covers it.

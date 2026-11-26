@@ -432,6 +432,42 @@ pub fn toast(buf: &mut Buffer, area: Rect, notice: &str) {
 /// The cells the account name takes in a usage row; `teamname.co.kr` fits.
 const ACCOUNT_CELLS: usize = 16;
 
+/// The rows the usage block takes: a rule named `usage` and one row for each account; none without an account.
+pub fn usage_height(accounts: usize) -> u16 {
+    if accounts == 0 {
+        0
+    } else {
+        accounts as u16 + 1
+    }
+}
+
+/// The fewest screen rows that keep the usage block under the panes; a shorter screen gives the rows to the panes.
+const SESSION_USAGE_MIN_ROWS: u16 = 16;
+
+/// The rows the usage block takes under the panes of a screen `rows` high.
+pub fn session_usage_height(rows: u16, accounts: usize) -> u16 {
+    let height = usage_height(accounts);
+    if rows >= height + SESSION_USAGE_MIN_ROWS {
+        height
+    } else {
+        0
+    }
+}
+
+/// Draws the usage block in `area`, the same in the list and under the panes: a rule named `usage`, then one row for each account.
+pub fn usage_block(buf: &mut Buffer, area: Rect, usage: &[Usage], now: DateTime<Utc>) {
+    if usage.is_empty() || area.height == 0 {
+        return;
+    }
+    let w = area.width;
+    let mut c = Canvas::new(buf, area);
+    c.hline(0, 0, w, DIM);
+    c.put(2, 0, " usage ", fg(DIM));
+    for (index, usage) in usage.iter().enumerate() {
+        c.segs(2, 1 + index as u16, &usage_row(usage, w, now));
+    }
+}
+
 /// The usage footer row of one account.
 fn usage_row(usage: &Usage, width: u16, now: DateTime<Utc>) -> Vec<Seg> {
     let name = usage.agent.map_or("", |agent| agent.as_str());
@@ -942,11 +978,7 @@ impl Widget for &ListView<'_> {
         let w = area.width;
         let h = area.height;
         let cols = columns(w);
-        let usage_rows = if self.usage.is_empty() {
-            0
-        } else {
-            self.usage.len() as u16 + 1
-        };
+        let usage_rows = usage_height(self.usage.len());
         let usage_y = h.saturating_sub(2 + usage_rows);
         let body = usage_y.saturating_sub(3);
         {
@@ -1039,18 +1071,13 @@ impl Widget for &ListView<'_> {
                 c.put(3, 0, "No session here. Press n to start one.", fg(DIM));
             }
         }
+        usage_block(
+            buf,
+            Rect::new(area.x, area.y + usage_y, w, usage_rows),
+            self.usage,
+            self.look.now,
+        );
         let mut c = Canvas::new(buf, area);
-        if usage_rows > 0 {
-            c.hline(0, usage_y, w, DIM);
-            c.put(2, usage_y, " usage ", fg(DIM));
-            for (index, usage) in self.usage.iter().enumerate() {
-                c.segs(
-                    2,
-                    usage_y + 1 + index as u16,
-                    &usage_row(usage, w, self.look.now),
-                );
-            }
-        }
         let keys_y = h.saturating_sub(1);
         if self.multi {
             let x = c.put(1, keys_y, "multi-select   ", fg(YELLOW));
@@ -1838,29 +1865,40 @@ impl PaneFrame {
     }
 }
 
-/// Where the panes go on the session screen: below the tab line with a blank line on each side, or beside the navigator above the keys.
-pub fn panes_area(screen: Rect, nav: Navigator) -> Rect {
+/// Where the panes go on the session screen: below the tab line with a blank line on each side, or beside the navigator; above the `footer` rows of the usage block and the keys.
+pub fn panes_area(screen: Rect, nav: Navigator, footer: u16) -> Rect {
     let side = (NAV_W + 1).min(screen.width);
     match nav {
         Navigator::Top => Rect::new(
             screen.x,
             screen.y + 2,
             screen.width,
-            screen.height.saturating_sub(4),
+            screen.height.saturating_sub(4 + footer),
         ),
         Navigator::Right => Rect::new(
             screen.x,
             screen.y,
             screen.width - side,
-            screen.height.saturating_sub(1),
+            screen.height.saturating_sub(1 + footer),
         ),
         Navigator::Left => Rect::new(
             screen.x + side,
             screen.y,
             screen.width - side,
-            screen.height.saturating_sub(1),
+            screen.height.saturating_sub(1 + footer),
         ),
     }
+}
+
+/// Where the usage block goes on the session screen: the `footer` rows right above the keys, as wide as the panes.
+pub fn session_usage_area(screen: Rect, nav: Navigator, footer: u16) -> Rect {
+    let panes = panes_area(screen, nav, footer);
+    Rect::new(
+        panes.x,
+        screen.bottom().saturating_sub(1 + footer),
+        panes.width,
+        footer,
+    )
 }
 
 /// The part of a pane's area the CLI draws in: below the head line and the rule, above the two status lines, right of the R3 rail.
@@ -3204,15 +3242,42 @@ mod tests {
             Rect::new(2, 4, 54, 28)
         );
         let screen = Rect::new(0, 0, 140, 40);
-        assert_eq!(panes_area(screen, Navigator::Top), Rect::new(0, 2, 140, 36));
         assert_eq!(
-            panes_area(screen, Navigator::Right),
+            panes_area(screen, Navigator::Top, 0),
+            Rect::new(0, 2, 140, 36)
+        );
+        assert_eq!(
+            panes_area(screen, Navigator::Right, 0),
             Rect::new(0, 0, 111, 39)
         );
         assert_eq!(
-            panes_area(screen, Navigator::Left),
+            panes_area(screen, Navigator::Left, 0),
             Rect::new(29, 0, 111, 39)
         );
+        assert_eq!(
+            panes_area(screen, Navigator::Top, 3),
+            Rect::new(0, 2, 140, 33)
+        );
+        assert_eq!(
+            session_usage_area(screen, Navigator::Top, 3),
+            Rect::new(0, 36, 140, 3),
+            "a blank line stays between the panes and the usage block"
+        );
+        assert_eq!(
+            panes_area(screen, Navigator::Right, 3),
+            Rect::new(0, 0, 111, 36)
+        );
+        assert_eq!(
+            session_usage_area(screen, Navigator::Right, 3),
+            Rect::new(0, 36, 111, 3)
+        );
+        assert_eq!(session_usage_height(40, 2), 3);
+        assert_eq!(
+            session_usage_height(18, 2),
+            0,
+            "a short screen keeps its rows for the panes"
+        );
+        assert_eq!(session_usage_height(40, 0), 0);
         assert_eq!(
             nav_area(screen, Navigator::Right),
             Some(Rect::new(112, 0, 28, 39))

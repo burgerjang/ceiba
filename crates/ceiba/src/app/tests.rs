@@ -1033,7 +1033,11 @@ fn two_marked_sessions_open_side_by_side_and_close_one_by_one() {
     let mut f = fixture();
     let app = &mut f.app;
     app.resize(140, 30);
-    assert_eq!(mouse::body_size(140, 30, 2, 1, &app.settings), (25, 53));
+    assert_eq!(
+        mouse::body_size(140, 30, app.usage_rows(30), 2, 1, &app.settings),
+        (23, 53),
+        "one account takes a rule and a row of usage under the panes"
+    );
     classic(app);
     press(app, KeyCode::Char(' '));
     assert!(app.marked.is_empty(), "space marks only in multi-select");
@@ -1052,7 +1056,10 @@ fn two_marked_sessions_open_side_by_side_and_close_one_by_one() {
     press(app, KeyCode::Enter);
     assert!(!app.multi);
     assert_eq!((app.panes.len(), app.zoomed), (2, false));
-    assert_eq!(mouse::body_size(140, 30, 2, 1, &app.settings), (22, 69));
+    assert_eq!(
+        mouse::body_size(140, 30, app.usage_rows(30), 2, 1, &app.settings),
+        (20, 69)
+    );
     press(app, KeyCode::Tab);
     assert_eq!(app.current, 1);
     app.key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
@@ -2636,9 +2643,11 @@ fn the_navigator_stands_right_by_default_and_o_moves_it_and_saves_the_choice() {
     );
     assert_eq!(
         pane_size(app, 0),
-        (25, 109),
-        "the pane sits beside the navigator"
+        (23, 109),
+        "the pane sits beside the navigator, above the usage block"
     );
+    assert!(lines[27].starts_with("── usage ──"), "{shown}");
+    assert!(lines[28].starts_with("  claude  work"), "{shown}");
     ctrl(app, 'x');
     press(app, KeyCode::Char('o'));
     let dialog = screen(app);
@@ -2671,7 +2680,7 @@ fn the_navigator_stands_right_by_default_and_o_moves_it_and_saves_the_choice() {
     );
     assert_eq!(
         pane_size(app, 0),
-        (25, 111),
+        (23, 111),
         "the pane got its new size once"
     );
     ctrl(app, 'x');

@@ -39,16 +39,18 @@ pub fn pane_areas(app: &App) -> Vec<(usize, Rect, Rect)> {
     layout(
         cols,
         rows,
+        app.usage_rows(rows),
         app.panes.len(),
         app.zoomed.then_some(app.current),
         &app.settings,
     )
 }
 
-/// The panes a screen of `cols` by `rows` shows for `count` panes: all of them in a grid, or only `zoomed`, beside or below the pane list.
+/// The panes a screen of `cols` by `rows` shows for `count` panes, above `footer` rows of usage: all of them in a grid, or only `zoomed`, beside or below the pane list.
 pub fn layout(
     cols: u16,
     rows: u16,
+    footer: u16,
     count: usize,
     zoomed: Option<usize>,
     settings: &Settings,
@@ -56,6 +58,7 @@ pub fn layout(
     let area = panes_area(
         Rect::new(0, 0, cols, rows),
         nav_place(settings.navigator, cols),
+        footer,
     );
     let body = |rect: Rect| pane_body(rect, settings.pane);
     match zoomed {
@@ -68,15 +71,16 @@ pub fn layout(
     }
 }
 
-/// The rows and columns the pane at `index` gets when `count` panes share the screen.
+/// The rows and columns the pane at `index` gets when `count` panes share the screen above `footer` rows of usage.
 pub fn body_size(
     cols: u16,
     rows: u16,
+    footer: u16,
     count: usize,
     index: usize,
     settings: &Settings,
 ) -> (u16, u16) {
-    let body = layout(cols, rows, count, None, settings)
+    let body = layout(cols, rows, footer, count, None, settings)
         .get(index)
         .map(|(_, _, body)| *body)
         .unwrap_or_default();
@@ -303,25 +307,30 @@ mod tests {
             pane: PaneStyle::N2,
             ..Settings::default()
         };
-        assert_eq!(body_size(140, 30, 1, 0, &top), (22, 140));
-        assert_eq!(body_size(140, 30, 2, 0, &top), (22, 70));
-        assert_eq!(body_size(140, 30, 2, 1, &top), (22, 69));
-        let shown = layout(140, 30, 3, Some(1), &top);
+        assert_eq!(body_size(140, 30, 0, 1, 0, &top), (22, 140));
+        assert_eq!(body_size(140, 30, 0, 2, 0, &top), (22, 70));
+        assert_eq!(body_size(140, 30, 0, 2, 1, &top), (22, 69));
+        let shown = layout(140, 30, 0, 3, Some(1), &top);
         assert_eq!(shown.len(), 1);
         assert_eq!((shown[0].0, shown[0].2.width), (1, 140));
         let side = Settings::default();
-        assert_eq!(body_size(140, 30, 1, 0, &side), (25, 109));
+        assert_eq!(body_size(140, 30, 0, 1, 0, &side), (25, 109));
         let left = Settings {
             navigator: Navigator::Left,
             ..Settings::default()
         };
-        let shown = layout(140, 30, 2, None, &left);
+        let shown = layout(140, 30, 0, 2, None, &left);
         assert_eq!(shown[0].1.x, 29);
         assert_eq!(shown[0].2.x, 31, "the R3 rail takes two columns");
         assert_eq!(
-            body_size(90, 30, 1, 0, &left),
+            body_size(90, 30, 0, 1, 0, &left),
             (22, 88),
             "a narrow screen keeps the top line"
+        );
+        assert_eq!(
+            body_size(140, 30, 3, 1, 0, &top),
+            (19, 140),
+            "the usage block takes its rows from the panes"
         );
         assert_eq!(base64(b"hello"), "aGVsbG8=");
     }

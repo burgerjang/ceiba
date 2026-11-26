@@ -20,8 +20,8 @@ use super::dialog;
 use super::settings::{Navigator, Notify};
 use super::theme::{chips_fitting, cut_wide_at_left, Canvas, DIM};
 use super::ui::{
-    grid_rules, nav_area, nav_place, navigator, pane_body, panes_area, tab_line, toast, ListView,
-    Look, SESSION_KEYS,
+    grid_rules, nav_area, nav_place, navigator, pane_body, panes_area, session_usage_area,
+    tab_line, toast, usage_block, ListView, Look, SESSION_KEYS,
 };
 use super::{mouse, show_folder, App, Mode};
 use crate::term::{render_writer, FrameSink, TerminalView};
@@ -93,9 +93,11 @@ pub fn draw(app: &App, frame: &mut Frame) {
         }
         Mode::Session => {
             let look = app.look();
+            let footer = app.usage_rows(area.height);
             let shown = mouse::layout(
                 area.width,
                 area.height,
+                footer,
                 app.panes.len(),
                 app.zoomed.then_some(app.current),
                 &app.settings,
@@ -144,7 +146,15 @@ pub fn draw(app: &App, frame: &mut Frame) {
                 let mut canvas = Canvas::new(frame.buffer_mut(), rule);
                 canvas.vline(0, 0, rule.height, DIM);
             }
-            let panes = panes_area(area, place);
+            if footer > 0 {
+                usage_block(
+                    frame.buffer_mut(),
+                    session_usage_area(area, place, footer),
+                    &app.usage,
+                    look.now,
+                );
+            }
+            let panes = panes_area(area, place, footer);
             let keys = Rect::new(panes.x, area.bottom().saturating_sub(1), panes.width, 1);
             let mut canvas = Canvas::new(frame.buffer_mut(), keys);
             canvas.segs(
@@ -313,7 +323,7 @@ fn run_loop(terminal: &mut Terminal<CrosstermBackend<FrameSink>>, app: &mut App)
         }
         if last_usage.elapsed() >= USAGE_EVERY {
             last_usage = Instant::now();
-            app.usage = app.sources.usage();
+            app.read_usage();
             dirty = true;
         }
     }
