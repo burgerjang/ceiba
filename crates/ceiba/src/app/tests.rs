@@ -312,6 +312,18 @@ fn wait_for(app: &App, index: usize, text: &str) -> bool {
     false
 }
 
+/// What the pane at `index` shows now, with its size, for the message of a failed wait.
+fn pane_screen(app: &App, index: usize) -> String {
+    match app.panes[index].pty.parser().lock() {
+        Ok(parser) => format!(
+            "pane {:?}:\n{}",
+            parser.screen().size(),
+            parser.screen().contents()
+        ),
+        Err(_) => "the pane parser is poisoned".to_string(),
+    }
+}
+
 #[test]
 fn the_list_opens_a_session_in_a_pane_and_keys_reach_it() {
     let mut f = fixture();
@@ -1135,7 +1147,11 @@ fn a_handoff_starts_the_other_cli_with_a_note_and_links_the_sessions() {
     app.panes[0].started -= Duration::from_secs(10);
     app.refresh_status();
     assert!(app.panes[0].pending.is_none());
-    assert!(wait_for(app, 0, "Ceiba handoff from"));
+    assert!(
+        wait_for(app, 0, "Ceiba handoff from"),
+        "the note did not reach the pane; {}",
+        pane_screen(app, 0)
+    );
 }
 
 #[test]
