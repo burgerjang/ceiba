@@ -8,7 +8,7 @@ A prototype answers one question with throwaway code. You own the decision, not 
 
 1. State the decision that the prototype exists to make: which approach, which behaviour, which timing or which layout. If there is no decision to make, stop and read `playbooks/feature.md`.
 2. List two or three approaches that differ in kind. Include one that the user did not ask for. See `skills/principles/references/exhaust-the-design-space.md`.
-3. Build each approach in a scratch folder outside the production source. Write the smallest script that exercises the question. Use no production framework.
+3. Build each approach in a scratch folder outside the session folder, such as `/tmp/prototype-<question>/`. Inside the session folder, Ceiba counts the code as an edit and asks for the project test. Write the smallest script that exercises the question. Use no production framework.
 4. Run each approach on the same input. Label each result with the name of its approach.
 5. Observe the thing that you are deciding. Log the timing, print the output or count the result. The observation is the test here, not an assertion.
 6. If an approach does not work, throw it away and try another. Do not repair throwaway code.

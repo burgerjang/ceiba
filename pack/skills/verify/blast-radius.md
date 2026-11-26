@@ -27,7 +27,7 @@ Level 4 is usually one small script. The script imports the library that the app
    - Work out when things run: startup, shutdown, retries, callbacks and concurrent callers.
    - Follow what a symbol search misses: the JSON that an API returns, a database column, a wire format, a config key, a feature flag, another language that reads the same bytes, code three calls downstream.
 4. Be honest about each risk. Give each risk a real chance and a real cost. Keep the risks that you confirmed. List separately the risks that you checked and cleared. Cite a real `path:line`. A search that finds nothing is still an answer. Never invent a caller or an API.
-5. Prove the one fact. Write a script or a test that runs the real code. Run it. Paste the output.
+5. Prove the one fact. Write a script or a test that runs the real code. Put a script outside the session folder, such as in `/tmp`, unless the user wants it kept. Run it. Paste the output.
 
 ## Report
 

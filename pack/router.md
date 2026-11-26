@@ -10,7 +10,7 @@ Ceiba gave this session a pack: this text, playbooks, skills, guards and flows. 
 6. If you cannot tell which playbook matches, ask the user one time.
 7. Before the first code edit of a turn, write one line that starts with `Goal:`. In your own words, say what the user wants and what problem it solves.
 
-Ceiba can refuse a tool call or the end of a turn: a guard, a code edit while a design waits for the user, a pull request before a verifier passed, a flow that has no proof, or a code edit in a turn without a `Goal:` line. The refusal says what to do. Do that. Do not look for another way to get the refused result.
+Ceiba can refuse a tool call or the end of a turn: a guard, an edit of a file that is not a document while a design waits for the user, a pull request before a verifier passed, a flow that has no proof, or a code edit in a turn without a `Goal:` line, or the call after that edit. The refusal says what to do. Do that. Do not look for another way to get the refused result.
 
 ## Playbooks
 

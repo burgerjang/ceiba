@@ -171,7 +171,7 @@ Ceiba saves them in `~/.ceiba/settings.toml`. A change of the navigator or the p
 
 ## Flows
 
-A session turns a flow on when it reads a playbook: with the Read tool, or with `cat`, `head`, `tail`, `less`, `more`, `bat`, `nl`, `awk` or a `sed` that does not edit the file. A second playbook in the same turn adds its flow; every flow it turned on must be met. A session that reads no playbook gets the `edit-check` flow.
+A session turns a flow on when it reads a playbook: with the Read tool, or with `cat`, `head`, `tail`, `less`, `more`, `bat`, `nl`, `awk` or a `sed` that does not edit the file. A second playbook in the same turn adds its flow; every flow it turned on must be met. A session with no flow on gets the `edit-check` flow: it read no playbook, it read only playbooks without a flow, such as `investigate` and `prototype`, or its flows ended.
 
 - A flow ends at the start of a turn when every stage of it has proof. A stage that wants a test after the last edit counts only when a code edit came after the flow started. A read of its playbook turns the flow on again.
 - A playbook read in a later turn ends the flows that only earlier turns started or read the playbook of, since it starts new work. The flow of that playbook stays, and so does a flow that waits for an answer from the user.
@@ -181,9 +181,10 @@ A session turns a flow on when it reads a playbook: with the Read tool, or with 
 - After an edit of a code file, Ceiba refuses the end of the turn one time until a test command passes. The refusal names the last edit.
 - Only an edit of a code file asks for a test: a source file inside the session folder, such as `*.rs`, `*.py`, `*.ts` or `*.swift`. Documents (`*.md`, `docs/**`), other files such as HTML, YAML, a Makefile, a shell script or `.env`, and files outside the session folder ask for none.
 - A stage that wants a read with `path_glob = ["docs/**"]` counts a read of `docs/…` anywhere inside the session folder. A glob that starts with `/` matches the full path, also outside the session folder. The pack sets the document paths in `flows/_commands.toml` under `[paths] docs`.
-- The `design` flow refuses edits of every file that is not a document until the user answers after the figure. An answer before the figure does not count. A prompt that Ceiba sends, such as a verdict, a continue or a catch-up, is no answer. Documents can be written.
+- The `design` flow refuses edits of every file that is not a document until the user answers after the figure. An answer before the figure does not count. A prompt that Ceiba sends, such as a verdict, a continue or a catch-up, is no answer. The first answer after the figure ends the flow, also an answer that asks for changes. Documents can be written.
 - After an edit of a Terraform file (`*.tf`, `*.tfvars`), Ceiba refuses the end of the turn one time until `terraform fmt`, `terraform validate`, `tofu fmt` or `tofu validate` passed. Your pack can name other files and their commands, also for one project folder only. See "Proof for files that a test does not prove" in [Writing a pack](packs.md).
 - Before the first code edit of a turn, the session writes one line that starts with `Goal:` and says the goal in its own words. If the turn has no such line, Ceiba asks for it one time and says what to write. On Codex it refuses the first code edit. On Claude Code the edit runs, and Ceiba refuses the next tool call or the end of the turn, because Claude Code writes its transcript after the hook ran. Documents, other files, files outside the session folder and a session whose gate you opened are not checked. The line is not proof of a stage. The list shows the newest line on a third row under the open pane, with its turn: `Goal limit payment retries to 3 · turn 2`. Compare it with what you asked for; Ceiba does not check what the line says.
+- A shell command that writes files is an edit: a redirect, `tee`, `cp`, `mv`, `sed -i`, `perl -i`, `patch` and `git apply`. `cp` and `mv` write the last path, or the files inside it when it is a folder. A `sed -i` under `xargs` edits files that the line does not name, and Ceiba counts it as a code edit. A formatter, such as `cargo fmt`, is no edit.
 - A flow follows `cd <folder> &&`: after `cd web && npm test > out.txt` the file counts as `web/out.txt`. A `cd` that ends with `;` does not move the next command.
 - A write to a path that names a variable the line does not set to a plain value, such as `$TMP/out.html`, is not an edit. Press `p`: the rules dialog shows it under `Unplaced`.
 - If your tests cover a kind of file that the built-in list leaves out, such as `*.html` in a web project, add it to `[paths] code` of your pack. A folder that needs no test goes into `[paths] docs`. See [Writing a pack](packs.md).
@@ -211,7 +212,7 @@ The new-session form (`n`) has two fields for work you do not watch.
 
 ## A second CLI checks before a pull request
 
-When a session that edited code opens a pull request with `gh pr create`, Ceiba refuses the command one time and starts a verifier: a session of the other CLI in the same folder. The verifier changes no code file. It runs the commands that passed for the session again.
+When a session that edited code opens a pull request with `gh pr create`, Ceiba refuses the command one time and starts a verifier: a session of the other CLI in the same folder. The verifier changes no code file. It runs the commands that passed for the session again. A command that ran after `cd <folder> &&` runs in that folder again.
 
 - The verdict is what the hook saw the verifier run: passed when a command of every needed group passed. What the verifier writes does not count.
 - When the verifier ends, Ceiba types the verdict into the pane of the session, and the session goes on.

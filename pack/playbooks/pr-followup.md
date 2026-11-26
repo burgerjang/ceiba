@@ -21,10 +21,11 @@ You own the pull request until it can be merged. Do not merge it, close it, rele
 
 ## The gate
 
-Ceiba checks this playbook. After you edit a code file, Ceiba refuses the end of your turn until two commands have passed after your last edit: a test command of the project, and `gh pr checks`. A shell command that writes a file is also an edit. Documents, other files and files outside the session folder do not count. A turn that edits no code file is not refused.
+Ceiba checks this playbook. After you edit a code file, Ceiba refuses the end of your turn until two commands have passed after your last edit: a test command of the project, and `gh pr checks`. An edit from an earlier turn of this session counts too. A shell command that writes files is also an edit: a redirect, `tee`, `cp`, `mv`, `sed -i`, `perl -i`, `patch` or `git apply`. A formatter, such as `cargo fmt`, is not. Documents, other files and files outside the session folder do not count. If the session edited no code file, the end of the turn is not refused.
 
 - Run each of the two commands as the last command of its shell call. Put no pipe, `;` or `||` after it.
 - `gh pr checks` passes only when every check of the pull request passed. Push first; the checks run on the pushed commit.
+- After an edit of a Terraform file (`*.tf`, `*.tfvars`), Ceiba also waits for `terraform fmt` or `terraform validate` to pass. The refusal names the command.
 - If a check cannot pass for a reason outside the pull request, such as a broken runner, tell the user what blocks it and stop. Do not claim a pass.
 
 Report: the URL of the pull request, each failed check and each comment with what you did about it, the result of the test command and of `gh pr checks`, and what is still open.

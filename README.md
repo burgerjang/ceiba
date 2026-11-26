@@ -351,7 +351,7 @@ What happens next:
 
 **Session text.** At `SessionStart` the hook answers with the router (`router.md`), the list of playbooks with their `when` lines, the list of skills, and the files in `instructions/`. If the text is longer than about 2000 tokens, `ceiba pack check` reports an error.
 
-**Playbooks and flows.** A playbook is a Markdown file with `name`, `when` and `flow`. When a session reads a playbook, the hook turns on its flow. A second playbook adds its flow; every flow that is on must be met. A session that reads no playbook gets `fallback_flow` (`edit-check` in the built-in pack).
+**Playbooks and flows.** A playbook is a Markdown file with `name`, `when` and `flow`. When a session reads a playbook, the hook turns on its flow. A second playbook adds its flow; every flow that is on must be met. A session with no flow on gets `fallback_flow` (`edit-check` in the built-in pack): it read no playbook with a flow, or its flows ended.
 
 **Stages and evidence.** A flow is a list of stages. Each stage lists the evidence it needs:
 

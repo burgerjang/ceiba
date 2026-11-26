@@ -4,7 +4,7 @@ when: The user asks how or why the code or the files of this folder work, or ask
 ---
 # Investigate
 
-This playbook only reads. The result is an explanation with citations, or a recommendation. Do not edit project files.
+This playbook only reads. The result is an explanation with citations, or a recommendation. Do not edit project files. Put a script that checks a claim outside the session folder, such as in `/tmp`.
 
 1. State the question in one or two sentences. If the question can mean two things, state the meaning you chose and continue.
 2. Trace the code that the question is about. Follow `skills/understand/how.md`.

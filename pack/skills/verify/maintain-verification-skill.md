@@ -7,7 +7,7 @@ Use this file for a periodic pass over the verification skill of a project and i
 End with one outcome and say which one.
 
 - **clean**: every feature got source coverage and live coverage, and nothing needs a change. Create no branch and no pull request.
-- **changed**: one pull request ships proven corrections to the documents, the driver scripts or the map.
+- **changed**: proven corrections to the documents, the driver scripts or the map are ready. They ship in one pull request when the user asked for one.
 - **blocked**: coverage could not finish, or a proven fix could not ship safely. Say exactly what blocked it.
 
 ## Edit scope
@@ -30,6 +30,6 @@ Edit only the folder of the verification skill. Never edit product code in this 
    - A wrong or missing description is drift. Fix it.
    - Working behaviour that the scripts cannot drive is a driver gap. Fix it, and drive the feature live again before the fix ships.
    - Broken app behaviour is a product gap. Record it for the user and keep it out of the pull request.
-9. Ship or stop. For "changed", read every changed file again. Then read `playbooks/open-pr.md` and follow it for one pull request. For "clean" or "blocked", open no pull request. Report the outcome and the coverage.
+9. Ship or stop. For "changed", read every changed file again. If the user asked for a pull request, read `playbooks/open-pr.md` and follow it for one pull request. If not, report the changes and ask the user whether to open one. For "clean" or "blocked", open no pull request. Report the outcome and the coverage.
 
 Keep short run notes (features covered, unreachable prerequisites, confirmed drift, outcome) in a scratch location. Do not commit the run notes.

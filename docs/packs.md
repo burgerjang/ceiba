@@ -37,7 +37,7 @@ playbooks = ["prototype"]
 guards = ["no-force-clean"]
 ```
 
-`[disable]` turns off items of earlier packs by name. `fallback_flow` is the flow of a session that read no playbook.
+`[disable]` turns off items of earlier packs by name. `fallback_flow` is the flow of a session that has no flow on: it read no playbook with a flow, or its flows ended.
 
 ## Playbooks
 
@@ -104,7 +104,7 @@ A proof can wait for a point of the session:
 
 - `after = "last-edit"`: after the last code edit.
 - `after = "flow-start"`: after the flow was turned on.
-- `before = "first-edit"`: before the first code edit.
+- `before = "first-edit"`: before the first code edit after the flow was turned on. A code edit from before the flow does not count.
 - `after_stage = "<stage>"`: after the first proof of an earlier stage of the same flow. The built-in `design` flow uses it: the answer of the user (`kind = "prompt"`) counts only after the figure. A prompt that Ceiba sends is no answer.
 
 A command counts only when its exit status is its own: `cargo test | tail` does not count, `set -o pipefail; cargo test | tail` does. Add your project's test commands to `flows/_commands.toml`:

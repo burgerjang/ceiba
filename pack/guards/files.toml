@@ -46,4 +46,4 @@ program = "git"
 subcommand = "config"
 flags_any = ["--global", "--system"]
 flags_none = ["--get", "--get-all", "--get-regexp", "--list", "-l"]
-reason = "The global git config belongs to the user. Read a value with `git config --get <key>`. Set a value for this repository with `git config --local`."
+reason = "The global git config belongs to the user. Read a value with `git config --get <key>`. Show the user the change you want and let the user make it."

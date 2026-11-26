@@ -25,10 +25,12 @@ The structure changes. The behaviour does not. If the work shows a missing featu
 
 ## The gate
 
-Ceiba checks this playbook. After you edit a code file, Ceiba refuses the end of your turn until a test command of the project has passed after your last edit. A shell command that writes a file is also an edit. Documents (`*.md`, `docs/**`), other files such as HTML, YAML, a Makefile or a shell script, and files outside the session folder do not count. The refusal names the last edit.
+Ceiba checks this playbook. After you edit a code file, Ceiba refuses the end of your turn until a test command of the project has passed after your last edit. A shell command that writes files is also an edit: a redirect, `tee`, `cp`, `mv`, `sed -i`, `perl -i`, `patch` or `git apply`. A formatter, such as `cargo fmt`, is not. Documents (`*.md`, `docs/**`), other files such as HTML, YAML, a Makefile or a shell script, and files outside the session folder do not count. The refusal names the last edit.
 
 - Run the test command as the last command of its shell call. Put no pipe, `;` or `||` after it. A pipe hides the exit status of the test command.
 - `&&` before the test command is fine: `cd <dir> && <test command>`. A pipe is fine after `set -o pipefail`. `bash -c '<test command>'` counts too.
+- After an edit of a Terraform file (`*.tf`, `*.tfvars`), Ceiba also waits for `terraform fmt` or `terraform validate` to pass. The refusal names the command.
+- If you must stop to ask the user before a test can pass, such as to reproduce with new logging, Ceiba refuses that stop one time. Run the test command first if you can. If not, say why in the answer and stop again.
 - Ceiba knows common test commands, such as `cargo test`, `pytest`, `go test`, `npm test`, `make test`, `swift test` and `xcodebuild test`. The user can add a test command to a pack.
 - If the project has no test command, or Ceiba does not count the command you ran, tell the user and stop. Do not claim a pass.
 
