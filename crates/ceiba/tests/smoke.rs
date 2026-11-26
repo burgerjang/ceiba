@@ -54,12 +54,20 @@ fn two_in(world: World) -> World {
     world
 }
 
-/// Presses enter on the selected row and waits for its pane.
+/// Presses enter on the selected row and waits for its pane. The list fills after a background scan, so it waits for the head to count a session first.
 fn open_selected(ceiba: &mut Ceiba, world: &World, count: usize) -> Launch {
+    ceiba.wait("a session in the list", STEP, counts_a_session);
     ceiba.key(ENTER);
     let launch = world.wait_launches(count).remove(count - 1);
     ceiba.expect(&format!("PANE-READY {}", launch.pane));
     launch
+}
+
+/// True when the head of the list says `N active of M` with M above 0.
+fn counts_a_session(text: &str) -> bool {
+    text.split(" active of ")
+        .skip(1)
+        .any(|rest| rest.starts_with(|c: char| c.is_ascii_digit() && c != '0'))
 }
 
 /// Fills the new-session dialog: `cli` moves the CLI choice, `permission` moves the permission choice.
