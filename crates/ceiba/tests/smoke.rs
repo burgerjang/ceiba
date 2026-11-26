@@ -548,7 +548,7 @@ fn h_hands_a_claude_session_to_codex_with_a_note() {
             .any(|arg| arg.starts_with("Ceiba handoff")),
         "the handoff goes in as input, not as an argument: {launch:?}"
     );
-    let text = ceiba.expect("Ceiba handoff from claude");
+    let text = ceiba.expect("- agent: claude");
     let notes: Vec<_> = std::fs::read_dir(world.data.join("handoffs"))
         .expect("handoff folder")
         .flatten()
