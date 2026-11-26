@@ -43,6 +43,7 @@ pub enum After {
 /// Proof counts only when it comes before this point of the session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Before {
+    /// The first code edit after the flow started.
     #[serde(rename = "first-edit")]
     FirstEdit,
 }
@@ -103,7 +104,7 @@ impl Want {
             (Some(stage), _, _) => format!(" after the proof of stage `{stage}`"),
             (None, Some(After::LastEdit), _) => " after the last edit".to_string(),
             (None, Some(After::FlowStart), _) => " after the flow started".to_string(),
-            (None, None, Some(_)) => " before the first edit".to_string(),
+            (None, None, Some(_)) => " before the first code edit of the flow".to_string(),
             (None, None, None) => String::new(),
         };
         let scope = if self.path_glob.is_empty() {
@@ -151,8 +152,8 @@ impl Want {
             Some(After::FlowStart) if record.seq <= started => return false,
             _ => {}
         }
-        let edited = state.first_edit_seq != 0;
-        if self.before.is_some() && edited && record.seq >= state.first_edit_seq {
+        let first = state.first_edit_after(started);
+        if self.before.is_some() && first != 0 && record.seq >= first {
             return false;
         }
         if self.path_glob.is_empty() {
@@ -289,6 +290,9 @@ pub struct Record {
     /// For a command of a group: the last line it printed, at most `TAIL_CHARS` characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail: Option<String>,
+    /// For a command of a group: the line that runs it again from the session folder, when that line is not the text of the summary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
 }
 
 /// How many characters of the last output line a command record keeps.
@@ -688,16 +692,19 @@ impl FlowState {
         groups
     }
 
-    /// The newest command of `group` that this session ran, as it was typed, and whether it passed.
+    /// The newest command of `group` that this session ran, as the session folder can run it again, and whether it passed.
     pub fn newest_of(&self, group: &str) -> Option<(String, bool)> {
         let record = self.evidence.iter().rev().find(|record| {
             record.kind == Kind::Command && record.groups.iter().any(|name| name == group)
         })?;
-        let text = record
-            .summary
-            .rsplit_once(" · ")
-            .map_or(record.summary.as_str(), |(text, _)| text);
-        Some((text.to_string(), record.outcome == Outcome::Passed))
+        let text = record.run.clone().unwrap_or_else(|| {
+            record
+                .summary
+                .rsplit_once(" · ")
+                .map_or(record.summary.as_str(), |(text, _)| text)
+                .to_string()
+        });
+        Some((text, record.outcome == Outcome::Passed))
     }
 
     /// Keeps the goal line of the current turn; a turn has one line, the newest it wrote.
@@ -775,6 +782,7 @@ impl FlowState {
                 other: false,
                 rel: None,
                 tail: None,
+                run: None,
             }),
         }
         seq
@@ -795,6 +803,20 @@ impl FlowState {
         self.last_edit_seq = seq;
         self.last_edit_at = Some(now.to_string());
         self.last_edit_path = Some(path.to_string());
+    }
+
+    /// The record number of the first code edit after record number `started`, 0 when none came; with `started` 0 it is the first code edit of the session.
+    fn first_edit_after(&self, started: u64) -> u64 {
+        if started == 0 {
+            return self.first_edit_seq;
+        }
+        self.evidence
+            .iter()
+            .filter(|record| record.kind == Kind::Edit && !record.doc && !record.other)
+            .map(|record| record.seq)
+            .filter(|seq| *seq > started)
+            .min()
+            .unwrap_or(0)
     }
 
     fn trim(&mut self) {
@@ -1428,7 +1450,7 @@ impl FlowSet {
         proofs.chain(stages).collect()
     }
 
-    /// Notes in the trace that the fallback flow covers a session that read no playbook; once for each session.
+    /// Notes in the trace that the fallback flow covers a session with no flow on; once for each session.
     pub fn note_fallback(
         &self,
         state: &mut FlowState,
@@ -1777,7 +1799,8 @@ impl FlowSet {
             Outcome::Failed => parsed.statuses(false),
             Outcome::Unknown => vec![None; parsed.commands.len()],
         };
-        for (simple, status) in parsed.commands.iter().zip(statuses) {
+        let folders = parsed.folders(place);
+        for ((simple, status), folder) in parsed.commands.iter().zip(statuses).zip(&folders) {
             let groups = self.groups_of(simple);
             if groups.is_empty() {
                 continue;
@@ -1788,14 +1811,44 @@ impl FlowSet {
                 None => (Outcome::Unknown, "status hidden"),
             };
             let text: String = simple.text().chars().take(SUMMARY_CHARS).collect();
+            let run = rerun(simple, folder, place);
             state.push(Kind::Command, format!("{text} · {label}"), None, now);
             if let Some(record) = state.evidence.last_mut() {
                 record.groups = groups;
                 record.outcome = outcome;
+                record.run = (run != text).then_some(run);
             }
             count += 1;
         }
         count
+    }
+}
+
+/// The line that runs `simple` again from the session folder: its words quoted for a shell, after a `cd` when it ran in another folder.
+fn rerun(simple: &Simple, folder: &str, place: &Place) -> String {
+    let words: Vec<String> = std::iter::once(&simple.program)
+        .chain(&simple.args)
+        .map(|word| shell_word(word))
+        .collect();
+    let command = words.join(" ");
+    let folder = folder.trim_end_matches('/');
+    if folder == place.cwd.trim_end_matches('/') {
+        return command;
+    }
+    let target = inside(folder, place).unwrap_or(folder);
+    format!("cd {} && {command}", shell_word(target))
+}
+
+/// `word` as one shell word: in single quotes when a space, a quote or an operator would split it, else as it is, so a glob or `~` still expands.
+fn shell_word(word: &str) -> String {
+    let splits = word.is_empty()
+        || word
+            .chars()
+            .any(|c| c.is_whitespace() || "'\"\\;&|<>()`#".contains(c));
+    if splits {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    } else {
+        word.to_string()
     }
 }
 
@@ -1879,17 +1932,109 @@ fn written_by(simple: &Simple) -> Vec<Written> {
         .cloned()
         .map(Written::File)
         .collect();
-    let positional = simple.positional();
     match simple.name() {
-        "tee" => out.extend(positional.iter().map(|arg| Written::File(arg.to_string()))),
-        "sed" | "perl" if simple.has_flag("-i") => {
-            out.extend(positional.last().map(|arg| Written::File(arg.to_string())));
-        }
+        "tee" => out.extend(
+            simple
+                .positional()
+                .iter()
+                .map(|arg| Written::File(arg.to_string())),
+        ),
+        "sed" | "perl" if simple.has_flag("-i") => match edited_in_place(simple) {
+            files if files.is_empty() => out.push(Written::Unnamed(simple.text())),
+            files => out.extend(files.into_iter().map(Written::File)),
+        },
+        "cp" | "mv" => out.extend(copied_to(simple).into_iter().map(Written::File)),
         "patch" => out.push(Written::Unnamed(simple.text())),
         "git" if simple.subcommand() == Some("apply") => out.push(Written::Unnamed(simple.text())),
         _ => {}
     }
     out
+}
+
+/// The files that `sed -i` or `perl -i` edits: the operands after the script. It is empty when the line names no file, as under `xargs`.
+fn edited_in_place(simple: &Simple) -> Vec<String> {
+    let sed = simple.name() == "sed";
+    let script_flags: &[&str] = if sed {
+        &["-e", "--expression", "-f", "--file"]
+    } else {
+        &["-e", "-E"]
+    };
+    let mut script_given = false;
+    let mut ended = false;
+    let mut operands = Vec::new();
+    let mut args = simple.args.iter().peekable();
+    while let Some(arg) = args.next() {
+        if ended || arg == "-" || !arg.starts_with('-') {
+            operands.push(arg.clone());
+        } else if arg == "--" {
+            ended = true;
+        } else if script_flags.contains(&arg.as_str()) {
+            script_given = true;
+            args.next();
+        } else if arg.starts_with("--expression=") || arg.starts_with("--file=") {
+            script_given = true;
+        } else if sed && arg == "-i" {
+            // The `sed` of macOS takes the backup suffix as the next word: `sed -i '' 's/a/b/' file`.
+            if args
+                .peek()
+                .is_some_and(|next| next.is_empty() || next.starts_with('.'))
+            {
+                args.next();
+            }
+        }
+    }
+    if !script_given && !operands.is_empty() {
+        operands.remove(0);
+    }
+    operands
+}
+
+/// The files that `cp` or `mv` writes: the last operand, or each source inside it when it is a folder.
+fn copied_to(simple: &Simple) -> Vec<String> {
+    let mut folder: Option<String> = None;
+    let mut ended = false;
+    let mut operands: Vec<String> = Vec::new();
+    let mut args = simple.args.iter();
+    while let Some(arg) = args.next() {
+        if ended || arg == "-" || !arg.starts_with('-') {
+            operands.push(arg.clone());
+        } else if arg == "--" {
+            ended = true;
+        } else if arg == "-t" || arg == "--target-directory" {
+            folder = args.next().cloned();
+        } else if let Some(value) = arg.strip_prefix("--target-directory=") {
+            folder = Some(value.to_string());
+        }
+    }
+    let base = |path: &str| {
+        path.trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or(path)
+            .to_string()
+    };
+    let inside = |folder: &str, sources: &[String]| -> Vec<String> {
+        sources
+            .iter()
+            .map(|source| format!("{}/{}", folder.trim_end_matches('/'), base(source)))
+            .collect()
+    };
+    if let Some(folder) = folder {
+        return inside(&folder, &operands);
+    }
+    let Some(target) = operands.pop() else {
+        return Vec::new();
+    };
+    if operands.is_empty() {
+        return Vec::new();
+    }
+    let named_like_a_folder =
+        !base(&target).contains('.') && operands.iter().all(|source| base(source).contains('.'));
+    if target.ends_with('/') || operands.len() > 1 || named_like_a_folder {
+        inside(&target, &operands)
+    } else {
+        vec![target]
+    }
 }
 
 #[cfg(test)]
@@ -2470,6 +2615,65 @@ mod tests {
     }
 
     #[test]
+    fn copies_moves_and_in_place_edits_name_the_files_they_write() {
+        let targets = |line: &str| written_targets(&ToolCall::shell(line), &PLACE);
+        assert_eq!(
+            targets("sed -i '' 's/a/b/' src/auth.rs"),
+            ["/work/app/src/auth.rs"]
+        );
+        assert_eq!(
+            targets("sed -i 's/a/b/g' src/a.rs src/b.rs"),
+            ["/work/app/src/a.rs", "/work/app/src/b.rs"]
+        );
+        assert_eq!(
+            targets("sed -i -e 's/a/b/' src/a.rs"),
+            ["/work/app/src/a.rs"]
+        );
+        assert_eq!(
+            targets("perl -pi -e 's/a/b/' src/a.rs src/b.rs"),
+            ["/work/app/src/a.rs", "/work/app/src/b.rs"]
+        );
+        assert_eq!(
+            targets("cp old.py tools/new.py"),
+            ["/work/app/tools/new.py"]
+        );
+        assert_eq!(targets("mv src/a.rs src/b.rs"), ["/work/app/src/b.rs"]);
+        assert_eq!(
+            targets("cp a.py b.py tools"),
+            ["/work/app/tools/a.py", "/work/app/tools/b.py"]
+        );
+        assert_eq!(
+            targets("cp /t/02-graph.html docs/assets/retry/"),
+            ["/work/app/docs/assets/retry/02-graph.html"]
+        );
+        assert_eq!(targets("mv -t lib a.rs"), ["/work/app/lib/a.rs"]);
+        assert_eq!(targets("cp a.rs"), Vec::<String>::new());
+        let mut state = FlowState::default();
+        let set = set();
+        shell(
+            &set,
+            &mut state,
+            "rg -l old_name src | xargs sed -i 's/old_name/new_name/g'",
+            Outcome::Passed,
+        );
+        assert!(
+            state.last_edit_seq > 0,
+            "an in-place edit of files from xargs is a code edit"
+        );
+        assert!(
+            state
+                .evidence
+                .iter()
+                .all(|record| !record.summary.contains("/work/app/s/old_name")),
+            "the script of sed is no path: {:?}",
+            state.evidence
+        );
+        let mut state = FlowState::default();
+        shell(&set, &mut state, "mv src/a.rs src/b.rs", Outcome::Passed);
+        assert_eq!(state.last_edit_path.as_deref(), Some("/work/app/src/b.rs"));
+    }
+
+    #[test]
     fn a_baseline_counts_only_before_the_first_edit() {
         let set = set();
         let mut state = FlowState {
@@ -2509,6 +2713,83 @@ mod tests {
                 ("baseline".to_string(), true, false),
                 ("verify".to_string(), false, true),
             ]
+        );
+    }
+
+    #[test]
+    fn a_refactor_baseline_counts_before_the_first_edit_of_the_flow_after_an_earlier_edit() {
+        let set = set();
+        let refactor = set
+            .flows
+            .iter()
+            .find(|flow| flow.name == "refactor")
+            .expect("refactor");
+        let edit = |state: &mut FlowState| {
+            set.observe(
+                state,
+                &ToolCall::file(Tool::Edit, "src/a.rs"),
+                Outcome::Passed,
+                &PLACE,
+                "t",
+            );
+        };
+        let mut state = FlowState::default();
+        edit(&mut state);
+        state.turn_started("t");
+        read(&set, &mut state, "refactor");
+        shell(&set, &mut state, "cargo test", Outcome::Passed);
+        edit(&mut state);
+        assert!(
+            refactor.progress(&state).stages[0].met,
+            "the edit of an earlier turn is not the first edit of the refactor"
+        );
+        let mut late = FlowState::default();
+        edit(&mut late);
+        late.turn_started("t");
+        read(&set, &mut late, "refactor");
+        edit(&mut late);
+        shell(&set, &mut late, "cargo test", Outcome::Passed);
+        assert!(
+            !refactor.progress(&late).stages[0].met,
+            "a test after the first edit of the refactor is no baseline"
+        );
+    }
+
+    #[test]
+    fn a_proof_command_keeps_the_line_that_runs_it_again_from_the_session_folder() {
+        let set = set();
+        let newest = |line: &str| {
+            let mut state = FlowState::default();
+            shell(&set, &mut state, line, Outcome::Passed);
+            state.newest_of("test").expect("a test ran")
+        };
+        assert_eq!(
+            newest("cargo test --all"),
+            ("cargo test --all".to_string(), true)
+        );
+        assert_eq!(
+            newest("cd web && make test"),
+            ("cd web && make test".to_string(), true)
+        );
+        assert_eq!(
+            newest("cd '/work/app/my app' && pytest -k 'slow and not db'"),
+            (
+                "cd 'my app' && pytest -k 'slow and not db'".to_string(),
+                true
+            )
+        );
+        assert_eq!(
+            newest("cd /elsewhere && make test"),
+            ("cd /elsewhere && make test".to_string(), true)
+        );
+        let long = format!("pytest {}", "tests/unit/test_cart.py ".repeat(5).trim_end());
+        assert!(long.chars().count() > SUMMARY_CHARS);
+        assert_eq!(newest(&long), (long.clone(), true), "the line is not cut");
+        let mut state = FlowState::default();
+        shell(&set, &mut state, "cd web && make test", Outcome::Passed);
+        assert_eq!(
+            state.evidence[0].summary, "make test · passed",
+            "the list shows the command"
         );
     }
 

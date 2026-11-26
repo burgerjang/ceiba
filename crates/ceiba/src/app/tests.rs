@@ -1688,6 +1688,7 @@ fn the_rules_of_a_closed_session_come_from_its_flow_file() {
             other: false,
             rel: None,
             tail: None,
+            run: None,
         }],
         ..FlowState::default()
     };
@@ -1793,6 +1794,7 @@ fn a_pane_that_wants_a_verifier_gets_one_of_the_other_cli_and_hears_the_verdict(
         other: false,
         rel: None,
         tail: None,
+        run: None,
     };
     let mut flow = FlowState {
         evidence: vec![command],
@@ -2169,6 +2171,7 @@ fn y_shows_what_a_session_did_and_what_proves_it() {
         rel: None,
         tail: (outcome == Outcome::Passed)
             .then(|| "test result: ok. 214 passed; 0 failed".to_string()),
+        run: None,
     };
     let mut flow = FlowState {
         evidence: vec![
@@ -3083,6 +3086,7 @@ fn traced_flow() -> ceiba_rules::flow::FlowState {
         other: false,
         rel: None,
         tail: None,
+        run: None,
     };
     FlowState {
         flow: Some("bug-fix".to_string()),
