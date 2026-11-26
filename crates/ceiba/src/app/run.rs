@@ -304,10 +304,10 @@ fn run_loop(terminal: &mut Terminal<CrosstermBackend<FrameSink>>, app: &mut App)
                 .filter_map(crate::cli_update::notice)
                 .collect();
             if !notes.is_empty() {
-                app.notice = Some(notes.join(" · "));
-                dirty = true;
+                app.notice_later(notes.join(" · "));
             }
         }
+        dirty |= app.show_later_notice();
         if app.poll_scan() {
             dirty = true;
         }

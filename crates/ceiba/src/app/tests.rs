@@ -1041,6 +1041,23 @@ fn label_topic_archive_and_find_change_the_list() {
 }
 
 #[test]
+fn a_notice_of_background_work_waits_until_the_answer_to_a_key_is_gone() {
+    let mut f = fixture();
+    let app = &mut f.app;
+    app.notice = Some("Archived 1 session".to_string());
+    app.notice_later("claude update check failed (claude --version: exit 2)".to_string());
+    assert!(!app.show_later_notice());
+    assert_eq!(app.notice.as_deref(), Some("Archived 1 session"));
+    press(app, KeyCode::Down);
+    assert!(app.show_later_notice());
+    assert_eq!(
+        app.notice.as_deref(),
+        Some("claude update check failed (claude --version: exit 2)")
+    );
+    assert!(!app.show_later_notice(), "it shows one time");
+}
+
+#[test]
 fn two_marked_sessions_open_side_by_side_and_close_one_by_one() {
     let mut f = fixture();
     let app = &mut f.app;

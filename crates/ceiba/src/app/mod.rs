@@ -314,6 +314,8 @@ pub struct App {
     pub query: String,
     pub show_archived: bool,
     pub notice: Option<String>,
+    /// A notice of background work, such as the CLI update check, that waits until the notice on the screen is gone, so it does not hide the answer to a key.
+    pub later_notice: Option<String>,
     /// Text that a key asked to copy; the event loop takes it and puts it on the clipboard, so the app itself runs no clipboard program.
     pub copied: Option<String>,
     pub quit: bool,
@@ -437,6 +439,7 @@ impl App {
             query: String::new(),
             show_archived: false,
             notice: None,
+            later_notice: None,
             copied: None,
             quit: false,
             size: (120, 40),
@@ -1735,6 +1738,20 @@ impl App {
             working: pane.working_since.map(|since| since.elapsed()),
             fresh_request: pane.request.as_ref().is_some_and(|(_, seen)| !seen),
         })
+    }
+
+    /// Keeps a notice of background work until the screen shows no notice.
+    pub fn notice_later(&mut self, text: String) {
+        self.later_notice = Some(text);
+    }
+
+    /// Shows the waiting notice of background work once no notice is on the screen; returns true when it did.
+    pub fn show_later_notice(&mut self) -> bool {
+        if self.notice.is_some() || self.later_notice.is_none() {
+            return false;
+        }
+        self.notice = self.later_notice.take();
+        true
     }
 
     /// Handles one key press.
