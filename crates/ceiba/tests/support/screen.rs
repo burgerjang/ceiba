@@ -91,7 +91,7 @@ impl Ceiba {
         }
     }
 
-    /// Starts `ceiba` and waits for the list.
+    /// Starts `ceiba` and waits for the list with the sessions in it. The screen reads the sessions in the background and says `reading sessions…` until the first reading is in, so a key sent before then finds an empty list.
     pub fn list(world: &World, args: &[&str]) -> Self {
         let mut ceiba = Self::start(world, args);
         let text = ceiba.wait(
@@ -103,6 +103,9 @@ impl Ceiba {
             ceiba.send(b"\r");
             ceiba.expect("active of");
         }
+        ceiba.wait("the sessions read", Duration::from_secs(20), |text| {
+            !text.contains("reading sessions")
+        });
         ceiba
     }
 
