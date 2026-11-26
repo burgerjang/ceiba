@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="topology-form" content="08">
+<title>topology 그림 — 08 노드 에디터 식</title>
+<style>
+/* 배치 전용. 색과 글꼴은 각 데모가 --kit-* 변수로 정한다. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--kit-bg, #fff);
+  color: var(--kit-fg, #111);
+  font: 14px/1.45 var(--kit-font, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif);
+}
+.kit-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--kit-line, #ddd);
+  background: var(--kit-bar, transparent);
+}
+.kit-btn {
+  flex: none;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--kit-line, #ddd);
+  border-radius: var(--kit-radius, 6px);
+  background: var(--kit-btn, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.kit-btn:hover { border-color: var(--kit-accent, #06c); }
+.kit-btn:focus-visible { outline: 2px solid var(--kit-accent, #06c); outline-offset: 1px; }
+.kit-cap {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--kit-muted, #666);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit-cap b { color: var(--kit-fg, #111); }
+.kit-tools { display: flex; flex: none; gap: 6px; }
+.kit-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.kit-stage > svg { display: block; width: 100%; height: 100%; }
+[data-node] { cursor: pointer; }
+[data-node]:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+:root {
+  --kit-bg: #303030; --kit-fg: #e6e6e6; --kit-muted: #a8a8a8; --kit-line: #181818; --kit-accent: #4772b3; --kit-btn: #545454; --kit-radius: 4px;
+  --kit-font: "Inter", "DejaVu Sans", -apple-system, "Apple SD Gothic Neo", "Segoe UI", sans-serif;
+  --k1: #a1a1a1; --k2: #00d6a3; --k3: #7c8cf5; --k4: #e0605e;
+}
+.kit-stage { background-color: #1d1d1d; background-image: radial-gradient(#333 1.1px, transparent 1.2px); background-size: 22px 22px; cursor: grab; touch-action: none; }
+.kit-stage.panning { cursor: grabbing; }
+.world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.noodle .edge-out { fill: none; stroke: #0d0d0d; stroke-width: 5.4; }
+.noodle .edge-in { fill: none; stroke-width: 2.6; }
+.noodle.k1 .edge-in { stroke: var(--k1); }
+.noodle.k2 .edge-in { stroke: var(--k2); }
+.noodle.k3 .edge-in { stroke: var(--k3); }
+.noodle.k4 .edge-in { stroke: var(--k4); }
+.noodle { transition: opacity .15s; }
+.noodle.is-off { opacity: .22; }
+.noodle.is-on .edge-in { stroke-width: 4.2; filter: brightness(1.25); }
+.frame { position: absolute; background: rgba(255, 255, 255, .045); border: 1px solid #0f0f0f; border-radius: 7px; }
+.frame b { position: absolute; top: 7px; left: 12px; color: #d2d2d2; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.bn {
+  position: absolute; background: #303030; border: 1px solid #101010; border-radius: 6px; color: #e6e6e6; font-size: 12.5px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .5); cursor: default; user-select: none;
+}
+.bn-head { display: flex; align-items: center; gap: 5px; height: 25px; padding: 0 8px; border-radius: 5px 5px 0 0; cursor: grab; white-space: nowrap; }
+.bn-head span { overflow: hidden; text-overflow: ellipsis; }
+.chev { flex: none; width: 15px; height: 15px; padding: 0; background: none; border: 0; color: inherit; font-size: 11px; line-height: 15px; cursor: pointer; }
+.bn.plain .bn-head { background: #1d725e; }
+.bn.new .bn-head { background: #79461d; }
+.bn.warn .bn-head { background: #83314a; }
+.bn.ext .bn-head { background: #246283; }
+.bn-body { padding: 5px 0 7px; }
+.bn.collapsed .bn-body { display: none; }
+.bn.collapsed .bn-head { border-radius: 12px; }
+.bn.collapsed { border-radius: 13px; }
+.row { position: relative; height: 23px; padding: 0 11px; line-height: 23px; overflow: visible; white-space: nowrap; }
+.row span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.row.out { text-align: right; }
+.row.field span { height: 19px; margin-top: 2px; padding: 0 7px; background: #545454; border-radius: 4px; line-height: 19px; text-align: center; }
+.row.hint { color: #a8a8a8; font-size: 11.5px; }
+.sock { position: absolute; top: calc(50% - 5.5px); width: 11px; height: 11px; border: 1px solid #0d0d0d; border-radius: 50%; }
+.row.out .sock { right: -6px; }
+.row.in .sock { left: -6px; }
+.sock.k1 { background: var(--k1); }
+.sock.k2 { background: var(--k2); }
+.sock.k3 { background: var(--k3); }
+.sock.k4 { background: var(--k4); }
+.bn.is-on { border-color: #fff; box-shadow: 0 0 0 1px #fff, 0 3px 8px rgba(0, 0, 0, .5); }
+.bn.is-off { opacity: .4; }
+.bn:focus-visible { border-color: #4772b3; box-shadow: 0 0 0 2px #4772b3; }
+.legend { position: absolute; bottom: 10px; left: 12px; display: flex; gap: 14px; color: #a8a8a8; font-size: 12px; pointer-events: none; }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 1px solid #0d0d0d; border-radius: 50%; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<div class="kit-bar" id="bar"></div>
+<div class="kit-stage" id="stage" role="group">
+  <div class="world" id="world"></div>
+  <div class="legend" id="legend"></div>
+</div>
+<script>
+// ===== DATA: 그림의 내용이다. 이 블록을 바꾼다. =====
+const DATA = {
+  title: 'Ceiba architecture',
+  desc: 'The screen starts each CLI in a pty. The CLI calls the hook on every event, and the hook applies the rules.',
+  groups: [
+    { id: 'screen', label: 'ceiba screen', sub: 'one process per window' },
+    { id: 'session', label: 'a session', sub: 'one per pane' },
+    { id: 'rules', label: 'rules', sub: 'packs and their snapshot' },
+    { id: 'data', label: '~/.ceiba', sub: 'files the parts share' },
+    { id: 'outside', label: 'outside', sub: 'not Ceiba' },
+  ],
+  tones: { new: 'changes', warn: 'caution' },
+  nodes: [
+    { id: 'user', role: 'actor', label: 'you', sub: 'one terminal', note: 'keys and prompts' },
+    { id: 'app', group: 'screen', label: 'list and panes', sub: 'crates/ceiba · app/', note: 'dialogs and states' },
+    { id: 'term', group: 'screen', label: 'pty + emulator', sub: 'term/ · vendor/vt100', note: 'one for each pane' },
+    { id: 'cli', group: 'session', tone: 'ext', label: 'claude / codex', sub: 'the CLI in the pty', note: 'built by ceiba-agents' },
+    { id: 'hook', group: 'session', label: 'ceiba-hook', sub: 'hook.rs · ceiba-rules', note: 'guards, flows, status' },
+    { id: 'packs', group: 'rules', label: 'packs', sub: 'built-in + ~/.ceiba/packs', note: 'playbooks, guards, flows' },
+    { id: 'snapshot', group: 'rules', label: 'rules snapshot', sub: 'cache/rules/<hash>', note: 'each pane links to it' },
+    { id: 'status', group: 'data', label: 'status.json', sub: 'run/<pane>/', note: 'the state of one pane' },
+    { id: 'flow', group: 'data', label: 'flow.json', sub: 'sessions/<cli>/<id>/', note: 'proof and refusals' },
+    { id: 'shared', group: 'data', label: 'shared files', sub: 'state · accounts · windows', note: 'read by every window' },
+    { id: 'transcripts', group: 'outside', tone: 'ext', label: 'transcripts', sub: '~/.claude · ~/.codex', note: 'one for each session' },
+    { id: 'usage', group: 'outside', tone: 'ext', label: 'usage of a login', sub: 'provider API', note: '5 h and weekly' },
+  ],
+  kinds: { input: 'keys and prompts', run: 'starts or calls', read: 'reads', write: 'writes' },
+  edges: [
+    { id: 'e1', from: 'user', to: 'app', kind: 'input', label: 'keys' },
+    { id: 'e2', from: 'app', to: 'term', kind: 'run', label: 'opens a pane' },
+    { id: 'e3', from: 'term', to: 'cli', kind: 'run', label: 'starts it, sends keys' },
+    { id: 'e4', from: 'cli', to: 'hook', kind: 'run', label: 'every hook event' },
+    { id: 'e5', from: 'packs', to: 'snapshot', kind: 'write', label: 'merged at launch' },
+    { id: 'e6', from: 'hook', to: 'snapshot', kind: 'read', label: 'guards and flows' },
+    { id: 'e7', from: 'hook', to: 'status', kind: 'write', label: 'state of the pane' },
+    { id: 'e8', from: 'hook', to: 'flow', kind: 'write', label: 'proof, refusals' },
+    { id: 'e9', from: 'app', to: 'status', kind: 'read', label: 'every 0.7 s' },
+    { id: 'e10', from: 'app', to: 'flow', kind: 'read', label: 'stage of a closed session' },
+    { id: 'e11', from: 'app', to: 'shared', kind: 'write', label: 'labels, logins, open sessions' },
+    { id: 'e12', from: 'app', to: 'transcripts', kind: 'read', label: 'scan every 15 s' },
+    { id: 'e13', from: 'cli', to: 'transcripts', kind: 'write', label: 'its own record' },
+    { id: 'e14', from: 'app', to: 'usage', kind: 'read', label: 'every 5 min' },
+  ],
+  steps: [
+    { title: 'A session starts: the packs become a snapshot, and the screen starts the CLI in a pty', nodes: ['user', 'app', 'term', 'cli', 'packs', 'snapshot'], edges: ['e1', 'e2', 'e3', 'e5'] },
+    { title: 'The CLI calls the hook on every event; the hook judges with the snapshot and records the result', nodes: ['cli', 'hook', 'snapshot', 'status', 'flow'], edges: ['e4', 'e6', 'e7', 'e8'] },
+    { title: 'The screen shows what the hooks wrote', nodes: ['app', 'status', 'flow'], edges: ['e9', 'e10'] },
+    { title: 'The list comes from the transcripts, the shared files and the usage of each login', nodes: ['app', 'cli', 'transcripts', 'shared', 'usage'], edges: ['e11', 'e12', 'e13', 'e14'] },
+  ],
+};
+// ===== LAYOUT: 비워 두면 자동으로 배치한다. =====
+// at: { 노드 id: [x, y] } 노드의 왼쪽 위 좌표를 직접 정한다.
+const LAYOUT = {};
+window.TOPO = DATA;
+</script>
+<script>
+// kit: 양식 4개가 같이 쓰는 동작이다. 네 템플릿의 이 블록은 같다. 모양은 각 템플릿의 CSS 가 정한다.
+(() => {
+  const root = document.documentElement;
+  const fail = (msg) => { root.dataset.error = String(msg).slice(0, 300); };
+  addEventListener('error', (e) => fail(e.message || 'load error'), true);
+  addEventListener('unhandledrejection', (e) => fail((e.reason && e.reason.message) || e.reason));
+
+  const T = window.TOPO;
+  ['groups', 'nodes', 'edges', 'steps'].forEach((key) => { T[key] = T[key] || []; });
+  T.kinds = T.kinds && Object.keys(T.kinds).length ? T.kinds : { flow: '흐름' };
+  T.tones = T.tones || {};
+  const kindNames = Object.keys(T.kinds);
+  if (kindNames.length > 4) throw new Error(`kinds 는 4개까지다: ${kindNames.length}개`);
+  const seen = new Set();
+  T.nodes.forEach((n) => {
+    if (!n.id || seen.has(n.id)) throw new Error(`노드 id 가 없거나 겹친다: ${n.id}`);
+    seen.add(n.id);
+    n.group = n.group || null;
+    if (n.group && !T.groups.some((g) => g.id === n.group)) throw new Error(`노드 ${n.id}: 없는 group ${n.group}`);
+    n.tone = n.tone || 'plain';
+    n.label = n.label || n.id;
+    n.sub = n.sub || '';
+    n.note = n.note || '';
+  });
+  T.edges.forEach((e, index) => {
+    e.id = e.id || `e${index + 1}`;
+    if (!seen.has(e.from) || !seen.has(e.to)) throw new Error(`화살표 ${e.id}: 없는 노드 ${e.from} → ${e.to}`);
+    if (!(e.kind in T.kinds)) e.kind = kindNames[0];
+    e.k = `k${kindNames.indexOf(e.kind) + 1}`;
+    e.label = e.label || '';
+  });
+  T.steps.forEach((s, index) => {
+    s.nodes = s.nodes || [];
+    s.edges = s.edges || [];
+    s.edges.forEach((id) => { if (!T.edges.some((e) => e.id === id)) throw new Error(`단계 ${index + 1}: 없는 화살표 ${id}`); });
+  });
+  document.title = T.title || document.title;
+  ['fig-title', 'fig-desc'].forEach((id, index) => {
+    const slot = document.getElementById(id);
+    if (slot) slot.textContent = index ? (T.desc || '') : (T.title || '');
+  });
+
+  const SVG = 'http://www.w3.org/2000/svg';
+  const set = (made, props) => {
+    Object.entries(props || {}).forEach(([key, value]) => {
+      if (key === 'text') made.textContent = value;
+      else made.setAttribute(key, value);
+    });
+    return made;
+  };
+  const el = (tag, props, parent) => {
+    const made = set(document.createElement(tag), props);
+    if (parent) parent.append(made);
+    return made;
+  };
+  const svg = (tag, props, parent) => {
+    const made = set(document.createElementNS(SVG, tag), props);
+    if (parent) parent.append(made);
+    return made;
+  };
+  const node = (id) => T.nodes.find((n) => n.id === id);
+  const edge = (id) => T.edges.find((e) => e.id === id);
+  const near = (id) => {
+    const list = T.edges.filter((e) => e.from === id || e.to === id);
+    return { nodes: new Set([id, ...list.flatMap((e) => [e.from, e.to])]), edges: new Set(list.map((e) => e.id)) };
+  };
+  // LAYOUT 이 가리키는 id 가 DATA 에 있는지 본다. 없으면 오류로 멈춘다.
+  const must = (list, type, where) => (list || []).forEach((id) => {
+    const found = type === 'node' ? seen.has(id) : (type === 'edge' ? T.edges : T.groups).some((item) => item.id === id);
+    if (!found) throw new Error(`${where}: DATA 에 없는 ${{ node: '노드', edge: '화살표', group: '묶음' }[type]} ${id}`);
+  });
+  const warn = (msg) => { root.dataset.warn = root.dataset.warn ? `${root.dataset.warn} | ${msg}` : msg; };
+  const pen = document.createElement('canvas').getContext('2d');
+  const measure = (text, font) => {
+    pen.font = font;
+    return pen.measureText(text).width;
+  };
+  const height = (value) => { root.dataset.height = String(Math.ceil(value)); };
+
+  // 열 번호를 정한다. 화살표의 깊이, after 힌트, 묶음의 순서를 지킨다.
+  const layers = () => {
+    const last = (n) => !n.group && T.edges.some((e) => e.to === n.id) && !T.edges.some((e) => e.from === n.id && node(e.to).group);
+    const band = (id) => {
+      const n = node(id);
+      if (n.group) return T.groups.findIndex((g) => g.id === n.group);
+      return last(n) ? T.groups.length : -1;
+    };
+    const out = {};
+    T.nodes.forEach((n) => { out[n.id] = []; });
+    T.edges.forEach((e) => out[e.from].push(e));
+    const state = {};
+    const back = new Set();
+    const visit = (id) => {
+      state[id] = 1;
+      out[id].forEach((e) => {
+        if (state[e.to] === 1) back.add(e.id);
+        else if (!state[e.to]) visit(e.to);
+      });
+      state[id] = 2;
+    };
+    T.nodes.forEach((n) => { if (!state[n.id]) visit(n.id); });
+    const pairs = [];
+    T.edges.forEach((e) => {
+      const reverse = band(e.to) >= 0 && band(e.from) > band(e.to);
+      if (back.has(e.id) || e.from === e.to || reverse) { back.add(e.id); return; }
+      pairs.push([e.from, e.to]);
+    });
+    T.nodes.forEach((n) => { if (n.after && seen.has(n.after)) pairs.push([n.after, n.id]); });
+    const col = {};
+    T.nodes.forEach((n) => { col[n.id] = 0; });
+    for (let pass = 0; pass < T.nodes.length + T.groups.length + 2; pass += 1) {
+      let moved = false;
+      pairs.forEach(([a, b]) => { if (col[b] < col[a] + 1) { col[b] = col[a] + 1; moved = true; } });
+      for (let index = 1; index <= T.groups.length; index += 1) {
+        const before = T.nodes.filter((n) => band(n.id) >= 0 && band(n.id) < index).map((n) => col[n.id]);
+        if (!before.length) continue;
+        const floor = Math.max(...before) + 1;
+        T.nodes.filter((n) => band(n.id) === index).forEach((n) => { if (col[n.id] < floor) { col[n.id] = floor; moved = true; } });
+      }
+      if (!moved) break;
+    }
+    const used = [...new Set(Object.values(col))].sort((a, b) => a - b);
+    T.nodes.forEach((n) => { col[n.id] = used.indexOf(col[n.id]); });
+    return { col, back, count: used.length };
+  };
+  // 한 열 안에서 세로 위치를 정한다. 앞 노드의 가운데 높이를 따라가고, 겹치면 아래로 민다.
+  // 여러 열을 건너는 화살표는 중간 열마다 지나갈 자리(lane)를 받는다. gaps = [노드 뒤 노드, 노드 옆 lane, lane 옆 lane].
+  const settle = (col, count, back, sizeOf, gaps, top) => {
+    const y = {};
+    const lanes = {};
+    const long = T.edges.filter((e) => !back.has(e.id) && col[e.to] - col[e.from] > 1);
+    long.forEach((e) => { lanes[e.id] = []; });
+    const tail = (e) => (lanes[e.id] && lanes[e.id].length ? lanes[e.id][lanes[e.id].length - 1].y : y[e.from] + sizeOf(e.from) / 2);
+    for (let c = 0; c < count; c += 1) {
+      const items = T.nodes.filter((n) => col[n.id] === c).map((n, index) => {
+        const before = T.edges.filter((e) => e.to === n.id && !back.has(e.id) && col[e.from] < c).map(tail);
+        if (n.after && col[n.after] < c) before.push(y[n.after] + sizeOf(n.after) / 2);
+        const size = sizeOf(n.id);
+        return { id: n.id, size, want: before.length ? before.reduce((a, b) => a + b, 0) / before.length : top + index * (size + gaps[0]) + size / 2 };
+      });
+      long.filter((e) => col[e.from] < c && c < col[e.to]).forEach((e) => items.push({ lane: e.id, size: 0, want: tail(e) }));
+      let floor = -Infinity;
+      let last = null;
+      items.sort((a, b) => a.want - b.want).forEach((item) => {
+        const gap = !last ? 0 : (last.lane && item.lane ? gaps[2] : (last.lane || item.lane ? gaps[1] : gaps[0]));
+        const at = Math.max(item.want - item.size / 2, floor + gap);
+        if (item.lane) lanes[item.lane].push({ c, y: at });
+        else y[item.id] = at;
+        floor = at + item.size;
+        last = item;
+      });
+    }
+    const tops = Object.values(y).concat(Object.values(lanes).flatMap((list) => list.map((item) => item.y - gaps[1])));
+    const lift = top - Math.min(...tops);
+    Object.keys(y).forEach((id) => { y[id] += lift; });
+    Object.values(lanes).forEach((list) => list.forEach((item) => { item.y += lift; }));
+    return { y, lanes };
+  };
+
+  const HINT = '노드에 마우스를 올리세요. ▶ 는 단계를 재생합니다.';
+  const state = { focus: null, step: 0 };
+  let paint = null;
+  let timer = null;
+  let playBtn = null;
+  let cap = null;
+  let tools = null;
+
+  const active = () => {
+    if (state.focus) return near(state.focus);
+    if (!state.step) return null;
+    const now = T.steps[state.step - 1];
+    return { nodes: new Set(now.nodes), edges: new Set(now.edges) };
+  };
+  const caption = () => {
+    if (!cap) return;
+    cap.textContent = '';
+    const found = state.focus && node(state.focus);
+    if (found) {
+      el('b', { text: found.label }, cap);
+      cap.append([found.sub, found.note].filter(Boolean).map((part) => ` · ${part}`).join('').replace(' ·', ' —'));
+    } else if (state.step) {
+      el('b', { text: `단계 ${state.step}/${T.steps.length}` }, cap);
+      cap.append(` ${T.steps[state.step - 1].title || ''}`);
+    } else {
+      cap.textContent = T.steps.length ? HINT : '노드에 마우스를 올리세요.';
+    }
+  };
+  const refresh = () => {
+    const now = active();
+    root.dataset.step = String(state.step);
+    root.dataset.focus = state.focus || '';
+    root.classList.toggle('has-active', Boolean(now));
+    document.querySelectorAll('[data-node],[data-edge]').forEach((item) => {
+      const on = Boolean(now) && (item.dataset.node ? now.nodes.has(item.dataset.node) : now.edges.has(item.dataset.edge));
+      item.classList.toggle('is-on', on);
+      item.classList.toggle('is-off', Boolean(now) && !on);
+    });
+    caption();
+    if (paint) paint({ focus: state.focus, step: state.step, active: now });
+  };
+  const focus = (id) => {
+    const next = id || null;
+    if (next === state.focus) return;
+    state.focus = next;
+    refresh();
+  };
+  const step = (next) => {
+    const count = T.steps.length + 1;
+    state.step = ((next % count) + count) % count;
+    refresh();
+  };
+  const stop = () => {
+    clearInterval(timer);
+    timer = null;
+    if (playBtn) playBtn.textContent = '▶';
+  };
+  const play = () => {
+    step(1);
+    playBtn.textContent = '■';
+    timer = setInterval(() => (state.step >= T.steps.length ? stop() : step(state.step + 1)), 1700);
+  };
+  const button = (text, label, fn, parent) => {
+    const made = el('button', { class: 'kit-btn', type: 'button', text, title: label, 'aria-label': label }, parent);
+    made.addEventListener('click', fn);
+    return made;
+  };
+  const tab = () => document.querySelectorAll('[data-node]').forEach((item) => {
+    if (item.hasAttribute('tabindex') || item.hasAttribute('data-notab')) return;
+    const found = node(item.dataset.node);
+    item.setAttribute('tabindex', '0');
+    if (found && !item.getAttribute('aria-label')) item.setAttribute('aria-label', [found.label, found.sub].filter(Boolean).join(' — '));
+  });
+  const hit = (target) => {
+    const found = target && target.closest ? target.closest('[data-node]') : null;
+    return found ? found.dataset.node : null;
+  };
+
+  const init = (opts) => {
+    paint = (opts && opts.paint) || null;
+    const bar = document.getElementById('bar');
+    if (T.steps.length) {
+      button('‹', '이전 단계', () => { stop(); step(state.step - 1); }, bar);
+      playBtn = button('▶', '단계 재생', () => (timer ? stop() : play()), bar);
+      button('›', '다음 단계', () => { stop(); step(state.step + 1); }, bar);
+      button('전체', '전체 보기', () => { stop(); step(0); }, bar);
+    }
+    cap = el('span', { class: 'kit-cap', id: 'cap', 'aria-live': 'polite' }, bar);
+    tools = el('span', { class: 'kit-tools' }, bar);
+    tab();
+    document.addEventListener('mouseover', (e) => focus(hit(e.target)));
+    root.addEventListener('mouseleave', () => focus(null));
+    document.addEventListener('focusin', (e) => focus(hit(e.target)));
+    document.addEventListener('focusout', () => focus(null));
+    addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'topo-step') { stop(); step(Number(e.data.step) || 0); }
+    });
+    const params = new URLSearchParams(location.search);
+    state.step = Math.min(Math.max(Number(params.get('step')) || 0, 0), T.steps.length);
+    state.focus = node(params.get('focus')) ? params.get('focus') : null;
+    refresh();
+    root.dataset.nodes = String(new Set([...document.querySelectorAll('[data-node]')].map((item) => item.dataset.node)).size);
+    root.dataset.edges = String(new Set([...document.querySelectorAll('[data-edge]')].map((item) => item.dataset.edge)).size);
+    if (Number(root.dataset.nodes) !== T.nodes.length) warn(`노드 ${T.nodes.length}개 중 ${root.dataset.nodes}개만 그렸다`);
+    if (Number(root.dataset.edges) !== T.edges.length) warn(`화살표 ${T.edges.length}개 중 ${root.dataset.edges}개만 그렸다`);
+    root.dataset.ready = '1';
+  };
+  const tool = (text, label, fn) => button(text, label, fn, tools);
+
+  window.Kit = { el, svg, node, edge, near, must, warn, measure, height, layers, settle, init, tab, tool, focus, step, refresh, state };
+})();
+</script>
+<script>
+(() => {
+  const { svg, el, measure, warn } = Kit;
+  const T = window.TOPO;
+  const stage = document.getElementById('stage');
+  const world = document.getElementById('world');
+  stage.setAttribute('aria-label', `${T.title || ''} — 노드 ${T.nodes.length}개, 프레임 ${T.groups.length}개, 연결선 ${T.edges.length}개`);
+  const FONT = '12.5px -apple-system, "Apple SD Gothic Neo", "Segoe UI", sans-serif';
+  const frames = {};
+  const nodes = {};
+  const ports = {};
+  const noodles = {};
+
+  T.groups.forEach((group) => {
+    const made = el('div', { class: 'frame' }, world);
+    el('b', { text: [group.label, group.sub].filter(Boolean).join(' · ') }, made);
+    frames[group.id] = made;
+  });
+  const wires = svg('svg', { class: 'wires', 'aria-hidden': 'true' }, world);
+  T.edges.forEach((e) => {
+    const g = svg('g', { class: `noodle ${e.k}`, 'data-edge': e.id }, wires);
+    noodles[e.id] = [svg('path', { class: 'edge-out' }, g), svg('path', { class: 'edge-in' }, g)];
+    ports[e.id] = {};
+  });
+
+  const socketRows = (n, side, body) => {
+    const seen = new Map();
+    T.edges.filter((e) => (side === 'out' ? e.from : e.to) === n.id).forEach((e) => {
+      const key = `${e.k}|${e.label}`;
+      if (!seen.has(key)) {
+        const row = el('div', { class: `row ${side}` }, body);
+        el('span', { text: e.label || T.kinds[e.kind] }, row);
+        seen.set(key, el('i', { class: `sock ${e.k}`, title: T.kinds[e.kind] }, row));
+      }
+      ports[e.id][side] = seen.get(key);
+    });
+  };
+  const widthOf = (n) => {
+    const texts = [n.label, n.sub].concat(T.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => e.label));
+    return Math.round(Math.min(200, Math.max(132, ...texts.map((text) => measure(text || '', FONT) + 40))));
+  };
+  T.nodes.forEach((n) => {
+    const made = el('div', { class: `bn ${n.tone}`, 'data-node': n.id, style: `width:${widthOf(n)}px` }, world);
+    const head = el('div', { class: 'bn-head' }, made);
+    const chev = el('button', { class: 'chev', type: 'button', text: '▾', title: '접기', 'aria-label': `${n.label} 접기`, 'aria-expanded': 'true' }, head);
+    el('span', { text: n.label }, head);
+    const body = el('div', { class: 'bn-body' }, made);
+    socketRows(n, 'out', body);
+    if (n.sub) el('span', { text: n.sub, title: n.sub }, el('div', { class: 'row field' }, body));
+    if (n.note) el('span', { text: n.note, title: n.note }, el('div', { class: 'row hint' }, body));
+    socketRows(n, 'in', body);
+    nodes[n.id] = { made, head, chev, x: 0, y: 0 };
+  });
+
+  Kit.must(Object.keys(LAYOUT.at || {}), 'node', 'LAYOUT.at');
+  const { col, count, back } = Kit.layers();
+  const colX = [];
+  const colW = [];
+  let cursor = 16;
+  for (let c = 0; c < count; c += 1) {
+    colX.push(cursor);
+    colW.push(Math.max(...T.nodes.filter((n) => col[n.id] === c).map((n) => nodes[n.id].made.offsetWidth)));
+    cursor += colW[c] + 46;
+  }
+  const settled = Kit.settle(col, count, back, (id) => nodes[id].made.offsetHeight, [26, 22, 14], 56);
+  const autoY = settled.y;
+  const manual = Boolean(LAYOUT.at);
+  T.nodes.forEach((n) => {
+    const item = nodes[n.id];
+    [item.x, item.y] = (LAYOUT.at && LAYOUT.at[n.id]) || [colX[col[n.id]], autoY[n.id]];
+    item.made.style.left = `${item.x}px`;
+    item.made.style.top = `${item.y}px`;
+  });
+  const SIZE = [0, 0];
+  let lowest = 0;
+
+  const center = (sock, id, side) => {
+    const home = nodes[id].made;
+    if (home.classList.contains('collapsed')) return [home.offsetLeft + (side === 'out' ? home.offsetWidth : 0), home.offsetTop + 13];
+    let x = 5.5;
+    let y = 5.5;
+    for (let at = sock; at && at !== world; at = at.offsetParent) { x += at.offsetLeft; y += at.offsetTop; }
+    return [x, y];
+  };
+  // 곡선 조각의 목록을 돌려준다. 조각은 [x1, y1, cx1, cy1, cx2, cy2, x2, y2] 다.
+  const curve = (e) => {
+    const [x1, y1] = center(ports[e.id].out, e.from, 'out');
+    const [x2, y2] = center(ports[e.id].in, e.to, 'in');
+    if (e.from === e.to) {
+      const top = nodes[e.from].made.offsetTop - 34;
+      return [[x1, y1, x1 + 54, y1, x1 + 54, top, (x1 + x2) / 2, top], [(x1 + x2) / 2, top, x2 - 54, top, x2 - 54, y2, x2, y2]];
+    }
+    if (x2 < x1 + 20) {
+      const under = T.nodes.map((n) => nodes[n.id].made).filter((b) => b.offsetLeft < x1 + 60 && b.offsetLeft + b.offsetWidth > x2 - 60);
+      const low = Math.max(...under.map((b) => b.offsetTop + b.offsetHeight)) + 30 + (T.edges.indexOf(e) % 4) * 12;
+      lowest = Math.max(lowest, low);
+      return [[x1, y1, x1 + 56, y1, x1 + 56, low, x1, low], [x1, low, x1, low, x2, low, x2, low], [x2, low, x2 - 56, low, x2 - 56, y2, x2, y2]];
+    }
+    const stops = [[x1, y1]];
+    if (!manual) (settled.lanes[e.id] || []).forEach((lane) => stops.push([colX[lane.c] - 8, lane.y], [colX[lane.c] + colW[lane.c] + 8, lane.y]));
+    stops.push([x2, y2]);
+    const parts = [];
+    for (let i = 1; i < stops.length; i += 1) {
+      const [ax, ay] = stops[i - 1];
+      const [bx, by] = stops[i];
+      const reach = ay === by ? 0 : Math.max(stops.length > 2 ? 18 : 46, Math.abs(bx - ax) * 0.5);
+      parts.push([ax, ay, ax + reach, ay, bx - reach, by, bx, by]);
+    }
+    return parts;
+  };
+  const layout = () => {
+    T.edges.forEach((e) => {
+      const d = curve(e).map((p, index) => `${index ? '' : `M${p[0]},${p[1]}`}C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}`).join('');
+      noodles[e.id].forEach((path) => path.setAttribute('d', d));
+    });
+    T.groups.forEach((group) => {
+      const boxes = T.nodes.filter((n) => n.group === group.id).map((n) => nodes[n.id].made);
+      if (!boxes.length) { frames[group.id].hidden = true; return; }
+      const left = Math.min(...boxes.map((b) => b.offsetLeft)) - 14;
+      const top = Math.min(...boxes.map((b) => b.offsetTop)) - 36;
+      const right = Math.max(...boxes.map((b) => b.offsetLeft + b.offsetWidth)) + 14;
+      const bottom = Math.max(...boxes.map((b) => b.offsetTop + b.offsetHeight)) + 14;
+      Object.assign(frames[group.id].style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+    });
+  };
+  const inspect = () => {
+    const rect = (id) => { const b = nodes[id].made; return [b.offsetLeft, b.offsetTop, b.offsetLeft + b.offsetWidth, b.offsetTop + b.offsetHeight]; };
+    T.nodes.forEach((a, i) => T.nodes.slice(i + 1).forEach((b) => {
+      const [ax1, ay1, ax2, ay2] = rect(a.id);
+      const [bx1, by1, bx2, by2] = rect(b.id);
+      if (ax1 < bx2 && bx1 < ax2 && ay1 < by2 && by1 < ay2) warn(`노드가 겹친다: ${a.id} 와 ${b.id}. LAYOUT.at 으로 옮긴다`);
+    }));
+    T.edges.forEach((e) => {
+      const hits = new Set();
+      curve(e).forEach((p) => {
+        for (let i = 1; i < 24; i += 1) {
+          const t = i / 24;
+          const u = 1 - t;
+          const x = u * u * u * p[0] + 3 * u * u * t * p[2] + 3 * u * t * t * p[4] + t * t * t * p[6];
+          const y = u * u * u * p[1] + 3 * u * u * t * p[3] + 3 * u * t * t * p[5] + t * t * t * p[7];
+          T.nodes.forEach((n) => {
+            if (n.id === e.from || n.id === e.to) return;
+            const [x1, y1, x2, y2] = rect(n.id);
+            if (x > x1 + 6 && x < x2 - 6 && y > y1 + 6 && y < y2 - 6) hits.add(n.id);
+          });
+        }
+      });
+      hits.forEach((id) => warn(`${e.id} 의 곡선이 ${id} 노드 뒤를 지난다. LAYOUT.at 으로 옮긴다`));
+    });
+  };
+
+  const view = { s: 1, x: 0, y: 0 };
+  const apply = () => { world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; };
+  const fit = () => {
+    view.s = Math.min(1, stage.clientWidth / SIZE[0], stage.clientHeight / SIZE[1]);
+    view.x = (stage.clientWidth - SIZE[0] * view.s) / 2;
+    view.y = Math.max(0, (stage.clientHeight - SIZE[1] * view.s) / 2);
+    apply();
+  };
+  const zoom = (factor) => {
+    const next = Math.min(1.8, Math.max(0.45, view.s * factor));
+    const cx = stage.clientWidth / 2;
+    const cy = stage.clientHeight / 2;
+    view.x = cx - (cx - view.x) * next / view.s;
+    view.y = cy - (cy - view.y) * next / view.s;
+    view.s = next;
+    apply();
+  };
+
+  T.nodes.forEach((n) => {
+    const item = nodes[n.id];
+    let start = null;
+    item.head.addEventListener('pointerdown', (event) => {
+      start = { cx: event.clientX, cy: event.clientY, x: item.x, y: item.y, moved: false };
+      item.head.setPointerCapture(event.pointerId);
+      event.stopPropagation();
+    });
+    item.head.addEventListener('pointermove', (event) => {
+      if (!start) return;
+      const dx = (event.clientX - start.cx) / view.s;
+      const dy = (event.clientY - start.cy) / view.s;
+      if (Math.hypot(dx, dy) > 3) start.moved = true;
+      if (!start.moved) return;
+      item.x = start.x + dx;
+      item.y = start.y + dy;
+      item.made.style.left = `${item.x}px`;
+      item.made.style.top = `${item.y}px`;
+      layout();
+    });
+    item.head.addEventListener('pointerup', () => { start = null; });
+    item.chev.addEventListener('pointerdown', (event) => event.stopPropagation());
+    item.chev.addEventListener('click', () => {
+      const closed = item.made.classList.toggle('collapsed');
+      item.chev.textContent = closed ? '▸' : '▾';
+      item.chev.setAttribute('aria-expanded', String(!closed));
+      layout();
+    });
+  });
+  let pan = null;
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('.bn')) return;
+    pan = { cx: event.clientX, cy: event.clientY, x: view.x, y: view.y };
+    stage.setPointerCapture(event.pointerId);
+    stage.classList.add('panning');
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (!pan) return;
+    view.x = pan.x + event.clientX - pan.cx;
+    view.y = pan.y + event.clientY - pan.cy;
+    apply();
+  });
+  stage.addEventListener('pointerup', () => { pan = null; stage.classList.remove('panning'); });
+
+  const legend = document.getElementById('legend');
+  Object.values(T.kinds).forEach((label, index) => {
+    const item = el('span', {}, legend);
+    el('i', { style: `background:var(--k${index + 1})` }, item);
+    item.append(label);
+  });
+
+  layout();
+  SIZE[0] = Math.max(...T.nodes.map((n) => nodes[n.id].x + nodes[n.id].made.offsetWidth)) + 30;
+  SIZE[1] = Math.max(lowest, ...T.nodes.map((n) => nodes[n.id].y + nodes[n.id].made.offsetHeight), ...Object.values(settled.lanes).flat().map((lane) => lane.y)) + 44;
+  world.style.width = `${SIZE[0]}px`;
+  world.style.height = `${SIZE[1]}px`;
+  inspect();
+  fit();
+  new ResizeObserver(fit).observe(stage);
+  Kit.height(SIZE[1] * Math.min(1, 1100 / SIZE[0]) + 52);
+  Kit.init();
+  Kit.tool('−', '축소', () => zoom(1 / 1.15));
+  Kit.tool('+', '확대', () => zoom(1.15));
+  Kit.tool('맞춤', '화면에 맞춤', fit);
+})();
+</script>
+</body>
+</html>

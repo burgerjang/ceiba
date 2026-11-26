@@ -1,0 +1,14 @@
+name = "bug-fix"
+
+[[stage]]
+name = "reproduce"
+evidence = [{ kind = "command", group = "test", result = "failed" }]
+
+[[stage]]
+name = "fix"
+evidence = [{ kind = "edit" }]
+
+[[stage]]
+name = "verify"
+required = true
+evidence = [{ kind = "command", group = "test", result = "passed", after = "last-edit" }]

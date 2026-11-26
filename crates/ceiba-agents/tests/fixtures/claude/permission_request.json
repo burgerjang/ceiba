@@ -1,0 +1,30 @@
+{
+  "session_id": "0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10",
+  "transcript_path": "/home/user/.claude/projects/-home-user-work-app/0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10.jsonl",
+  "cwd": "/home/user/work/app",
+  "prompt_id": "22c2cc43-3bc8-4482-9a9d-46f9544d485a",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "mkdir CONTROL-B.d",
+    "description": "Print a probe word"
+  },
+  "permission_suggestions": [
+    {
+      "type": "addDirectories",
+      "directories": [
+        "/home/user/work/app"
+      ],
+      "destination": "session"
+    },
+    {
+      "type": "setMode",
+      "mode": "acceptEdits",
+      "destination": "session"
+    }
+  ]
+}

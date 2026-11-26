@@ -1,0 +1,47 @@
+[[guard]]
+name = "no-force-push"
+tool = "shell"
+program = "git"
+subcommand = "push"
+flags_any = ["--force", "-f"]
+reason = "A force push can drop commits on the remote. Push without force. If the history of a pushed branch must change, ask the user to run the command."
+
+[[guard]]
+name = "no-force-push"
+tool = "shell"
+program = "git"
+subcommand = "push"
+args_glob = ["+*", "+*/**"]
+reason = "A `+refspec` is a force push and can drop commits on the remote. Push without force. If the history of a pushed branch must change, ask the user to run the command."
+
+[[guard]]
+name = "no-remote-delete"
+tool = "shell"
+program = "git"
+subcommand = "push"
+flags_any = ["--delete|-d", "--mirror", "--prune"]
+reason = "This push deletes or overwrites branches or tags on the remote, and other people can still use them. Ask the user to run the command."
+
+[[guard]]
+name = "no-remote-delete"
+tool = "shell"
+program = "git"
+subcommand = "push"
+args_glob = [":?*", ":?*/**"]
+reason = "A `:refspec` deletes that branch or tag on the remote, and other people can still use them. Ask the user to run the command."
+
+[[guard]]
+name = "no-hard-reset"
+tool = "shell"
+program = "git"
+subcommand = "reset"
+flags_any = ["--hard"]
+reason = "A hard reset drops changes that are not committed. Use `git stash` or `git reset --soft`, or ask the user to run the command."
+
+[[guard]]
+name = "no-force-clean"
+tool = "shell"
+program = "git"
+subcommand = "clean"
+flags_any = ["-f", "--force"]
+reason = "A forced clean deletes files that git does not track. List them with `git clean -n` and ask the user to run the command."

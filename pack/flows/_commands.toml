@@ -1,0 +1,26 @@
+[group]
+test = [
+  "cargo test", "pytest", "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest", "go test",
+  "npm test", "npm run test", "pnpm test", "yarn test", "node --test", "make test", "swift test", "xcodebuild test",
+  "mvn test", "./mvnw test", "gradle test", "./gradlew test", "sbt test", "dotnet test",
+  "rspec", "bundle exec rspec", "rake test", "phpunit", "composer test",
+  "dart test", "flutter test", "mix test", "ctest",
+]
+pr = ["gh pr create"]
+checks = ["gh pr checks"]
+terraform = ["terraform fmt", "terraform validate", "tofu fmt", "tofu validate"]
+browser = ["gh pr view --web"]
+
+[paths]
+docs = ["docs/**", "*.md", "*.mdx", "*.rst", "*.adoc"]
+code = [
+  "*.rs", "*.py", "*.go",
+  "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.mts", "*.cts", "*.vue", "*.svelte",
+  "*.swift", "*.m", "*.mm",
+  "*.c", "*.h", "*.cc", "*.cpp", "*.cxx", "*.hh", "*.hpp",
+  "*.java", "*.kt", "*.scala", "*.cs", "*.rb", "*.php", "*.dart", "*.ex", "*.exs",
+]
+
+[[proof]]
+paths = ["*.tf", "*.tfvars"]
+group = "terraform"

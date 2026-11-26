@@ -1,0 +1,7 @@
+[[guard]]
+name = "no-force-push"
+tool = "shell"
+program = "git"
+subcommand = "push"
+flags_any = ["--force", "-f"]
+reason = "A force push is blocked in this session. Continue with the next step."

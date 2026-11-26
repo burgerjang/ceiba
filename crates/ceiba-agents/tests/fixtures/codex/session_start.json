@@ -1,0 +1,9 @@
+{
+  "session_id": "01a1f9c7-ff2a-78e0-a0ca-34e1e8a71823",
+  "transcript_path": "/home/user/.codex/sessions/rollout.jsonl",
+  "cwd": "/home/user/work/app",
+  "hook_event_name": "SessionStart",
+  "model": "gpt-6.2-astra",
+  "permission_mode": "bypassPermissions",
+  "source": "startup"
+}

@@ -1,0 +1,49 @@
+[[guard]]
+name = "no-recursive-force-delete"
+tool = "shell"
+program = "rm"
+flags_all = ["-r|-R|--recursive", "-f|--force"]
+reason = "A recursive forced delete cannot be undone. Delete the named files without `-f`, or ask the user to run the command."
+
+[[guard]]
+name = "no-find-delete"
+tool = "shell"
+program = ["find", "gfind"]
+regex = '''(^|\s)-delete($|[\s'";|&)])'''
+reason = "`find -delete` deletes every file that matches, and it cannot be undone. Run the same `find` without `-delete` to list the files, and ask the user to delete them."
+
+[[guard]]
+name = "no-rc-edit"
+tool = ["write", "edit"]
+path_glob = [".zshrc", ".zshenv", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".gitconfig", "**/.git/config"]
+reason = "Shell startup files and git config files belong to the user. Show the user the change you want and let the user make it."
+
+[[guard]]
+name = "no-rc-edit"
+tool = "shell"
+redirect_glob = [".zshrc", ".zshenv", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".gitconfig", "**/.git/config"]
+reason = "Shell startup files and git config files belong to the user. Show the user the change you want and let the user make it."
+
+[[guard]]
+name = "no-rc-edit"
+tool = "shell"
+program = "tee"
+args_glob = [".zshrc", ".zshenv", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".gitconfig", "**/.git/config"]
+reason = "Shell startup files and git config files belong to the user. Show the user the change you want and let the user make it."
+
+[[guard]]
+name = "no-rc-edit"
+tool = "shell"
+program = ["sed", "perl"]
+flags_any = ["-i|--in-place"]
+args_glob = [".zshrc", ".zshenv", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".gitconfig", "**/.git/config"]
+reason = "Shell startup files and git config files belong to the user. Show the user the change you want and let the user make it."
+
+[[guard]]
+name = "no-rc-edit"
+tool = "shell"
+program = "git"
+subcommand = "config"
+flags_any = ["--global", "--system"]
+flags_none = ["--get", "--get-all", "--get-regexp", "--list", "-l"]
+reason = "The global git config belongs to the user. Read a value with `git config --get <key>`. Set a value for this repository with `git config --local`."

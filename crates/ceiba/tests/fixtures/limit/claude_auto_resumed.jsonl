@@ -1,0 +1,4 @@
+{"type":"user","isSidechain":false,"timestamp":"2026-11-23T23:40:00.000Z","message":{"role":"user","content":"Run the tests and fix the failure."}}
+{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","apiError":"usage_limit_reached","apiErrorStatus":429,"isSidechain":false,"timestamp":"2026-11-23T23:46:29.008Z","quotaLimits":{"status":"rejected","resetsAt":1795493400,"rateLimitType":"five_hour"},"message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"You've hit your 5-hour limit · resets 1:10pm (Asia/Seoul)"}]}}
+{"type":"system","subtype":"informational","level":"notice","isSidechain":false,"timestamp":"2026-11-23T23:46:29.011Z","content":"Usage limit reached · continuing automatically at 1:10pm · esc to cancel"}
+{"type":"system","subtype":"informational","level":"notice","isSidechain":false,"timestamp":"2026-11-24T04:12:31.000Z","content":"Usage limit reset · Continuing automatically"}

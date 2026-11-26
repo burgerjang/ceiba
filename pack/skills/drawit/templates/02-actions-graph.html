@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="topology-form" content="02">
+<title>topology 그림 — 02 파이프라인 그래프 식</title>
+<style>
+/* 배치 전용. 색과 글꼴은 각 데모가 --kit-* 변수로 정한다. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--kit-bg, #fff);
+  color: var(--kit-fg, #111);
+  font: 14px/1.45 var(--kit-font, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif);
+}
+.kit-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--kit-line, #ddd);
+  background: var(--kit-bar, transparent);
+}
+.kit-btn {
+  flex: none;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--kit-line, #ddd);
+  border-radius: var(--kit-radius, 6px);
+  background: var(--kit-btn, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.kit-btn:hover { border-color: var(--kit-accent, #06c); }
+.kit-btn:focus-visible { outline: 2px solid var(--kit-accent, #06c); outline-offset: 1px; }
+.kit-cap {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--kit-muted, #666);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit-cap b { color: var(--kit-fg, #111); }
+.kit-tools { display: flex; flex: none; gap: 6px; }
+.kit-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.kit-stage > svg { display: block; width: 100%; height: 100%; }
+[data-node] { cursor: pointer; }
+[data-node]:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+:root {
+  --kit-bg: #fff; --kit-fg: #1f2328; --kit-muted: #59636e; --kit-line: #d1d9e0; --kit-accent: #0969da; --kit-btn: #f6f8fa;
+  --kit-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", "Apple SD Gothic Neo", Helvetica, Arial, sans-serif;
+}
+.kit-stage { padding: 12px; }
+.run { position: relative; height: 100%; overflow: auto; background: #f6f8fa; border: 1px solid #d1d9e0; border-radius: 6px; }
+.run-head { padding: 16px 20px 0; }
+.run-head h1 { margin: 0; font-size: 18px; font-weight: 600; }
+.run-head p { margin: 2px 0 0; color: #59636e; font-size: 13px; }
+.fit { position: relative; }
+.graph { position: relative; display: grid; width: max-content; padding: 40px 40px 34px 20px; transform-origin: 0 0; gap: 24px 22px; }
+.wires { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wires path { fill: none; stroke: #d1d9e0; stroke-width: 2; }
+.wires circle { fill: #d1d9e0; stroke: #f6f8fa; stroke-width: 1.5; }
+.wires path.is-on { stroke: #0969da; }
+.wires path.tip { fill: #d1d9e0; stroke: none; }
+.wires path.tip.is-on { fill: #0969da; }
+.wires circle.is-on { fill: #0969da; }
+.wires .is-off { opacity: .45; }
+.zone { position: absolute; z-index: 0; border: 1px dashed #afb8c1; border-radius: 8px; pointer-events: none; }
+.zone span { position: absolute; top: -11px; left: 10px; padding: 0 6px; background: #f6f8fa; color: #59636e; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.job { position: relative; z-index: 1; align-self: center; min-width: 0; }
+.job-main {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 8px 10px; text-align: left; cursor: pointer;
+  background: #fff; border: 1px solid #d1d9e0; border-radius: 6px; box-shadow: 0 1px 1px rgba(31, 35, 40, .05); color: inherit; font: inherit;
+}
+.job-main:focus-visible { outline: 2px solid #0969da; outline-offset: 1px; }
+.job.is-on .job-main { border-color: #0969da; box-shadow: 0 0 0 1px #0969da; }
+.job.is-off { opacity: .5; }
+.st { flex: none; width: 16px; height: 16px; }
+.st svg { display: block; }
+.spin { transform-origin: 8px 8px; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.nm { display: grid; flex: 1; min-width: 0; }
+.nm b { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.nm small { color: #59636e; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.lb {
+  position: absolute; top: -10px; right: 10px; z-index: 3; padding: 0 7px; background: #fff; border: 1px solid; border-radius: 2em;
+  font-size: 12px; font-weight: 500; line-height: 18px;
+}
+.lb.new { border-color: #0969da; color: #0969da; }
+.lb.warn { border-color: #9a6700; color: #9a6700; }
+.group {
+  position: relative; z-index: 1; display: grid; grid-template-rows: subgrid;
+  background: #fff; border: 1px solid #d1d9e0; border-radius: 0 6px 6px 6px; box-shadow: 0 1px 1px rgba(31, 35, 40, .05);
+}
+.group-tab {
+  position: absolute; bottom: 100%; left: -1px; padding: 3px 12px; background: #fff; border: 1px solid #d1d9e0; border-bottom: 0;
+  border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.group .job-main { background: transparent; border-color: transparent; box-shadow: none; }
+.group .lb { top: 4px; right: 8px; }
+.job-more {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: 264px; padding: 10px 12px; font-size: 12px;
+  background: #fff; border: 1px solid #d1d9e0; border-radius: 6px; box-shadow: 0 8px 24px rgba(140, 149, 159, .28);
+}
+.job.up .job-more { top: auto; bottom: calc(100% + 6px); }
+.job.end .job-more { right: 0; left: auto; }
+.job-more p { margin: 0 0 6px; }
+.job-more dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; }
+.job-more dt { color: #59636e; }
+.job-more dd { margin: 0; overflow-wrap: anywhere; }
+.zoom { position: absolute; top: 28px; right: 28px; display: flex; gap: 6px; }
+.zoom .kit-btn { background: #fff; }
+</style>
+</head>
+<body>
+<div class="kit-bar" id="bar"></div>
+<div class="kit-stage" id="stage">
+  <div class="run" id="run">
+    <div class="run-head"><h1 id="fig-title"></h1><p id="fig-desc"></p></div>
+    <div class="fit" id="fit"><div class="graph" id="graph" role="group"></div></div>
+  </div>
+  <div class="zoom" id="zoom"></div>
+</div>
+<script>
+// ===== DATA: 그림의 내용이다. 이 블록을 바꾼다. =====
+const DATA = {
+  title: '배포 과정 (예시)',
+  desc: 'preview 로 먼저 배포한다. 사람이 승인하면 production 으로 올린다.',
+  // 묶음(경계). 순서가 왼쪽에서 오른쪽의 순서다.
+  groups: [
+    { id: 'ci', label: 'CI 파이프라인', sub: '예시 저장소' },
+    { id: 'host', label: '호스팅', sub: '예시 서비스' },
+  ],
+  // tone 의 이름표. new 와 warn 만 그림에 보인다.
+  tones: { new: '신규', warn: '사람 승인' },
+  // tone: plain(기본) | new(바뀌는 것) | warn(주의·승인) | ext(다른 시스템). role: actor(사람) | approval(승인 지점).
+  // after: 화살표가 없어도 이 노드 뒤에 둔다. icon 은 04 양식만 쓴다.
+  nodes: [
+    { id: 'release', role: 'actor', label: '릴리스 발행', sub: 'v1.2.3 · 사람', note: '경계 밖의 행위자', icon: 'tag' },
+    { id: 'image', group: 'ci', label: 'image-build', sub: '컨테이너 이미지', note: '기존 자동', icon: 'box' },
+    { id: 'preview', group: 'ci', tone: 'new', label: 'deploy · preview', sub: '--branch release-<tag>', note: '새 자동 트리거', icon: 'upload' },
+    { id: 'smoke', group: 'ci', after: 'preview', label: 'preview 스모크', sub: '렌더 · JSON · 헤더', note: '실패하면 승인으로 가지 않는다', icon: 'pulse' },
+    { id: 'gate', group: 'ci', tone: 'warn', role: 'approval', label: '승인', sub: '보호된 환경', note: '사람이 누르는 유일한 지점', icon: 'lock' },
+    { id: 'promote', group: 'ci', tone: 'new', label: 'promote', sub: '--branch main', note: '같은 산출물을 다시 배포한다', icon: 'up' },
+    { id: 'rollback', group: 'host', tone: 'new', label: '롤백', sub: '직전 배포 복원', note: '호스팅의 기능', icon: 'undo' },
+    { id: 'pv', group: 'host', tone: 'ext', label: 'preview 환경', sub: 'release-<tag>.example.dev', note: '사용자에게 노출되지 않는다', icon: 'eye' },
+    { id: 'prod', group: 'host', tone: 'ext', label: 'production', sub: 'www.example.com', note: '여기서 라이브가 된다', icon: 'globe' },
+  ],
+  // 화살표의 종류. 4개까지다. 순서대로 선 모양이 정해진다.
+  kinds: { control: '트리거 · 승인', write: '배포', data: '읽기', risk: '실패 시 롤백' },
+  // id 를 비우면 e1, e2 … 가 붙는다. when: 조건이 있을 때만 일어난다 (06 은 opt 틀로 그린다).
+  edges: [
+    { id: 'e1', from: 'release', to: 'image', kind: 'control', label: '워크플로 시작' },
+    { id: 'e2', from: 'release', to: 'preview', kind: 'control', label: '워크플로 시작' },
+    { id: 'e3', from: 'preview', to: 'pv', kind: 'write', label: 'preview 배포' },
+    { id: 'e4', from: 'smoke', to: 'pv', kind: 'data', label: '실측 읽기' },
+    { id: 'e5', from: 'smoke', to: 'gate', kind: 'control', label: '통과하면 진행' },
+    { id: 'e6', from: 'gate', to: 'promote', kind: 'control', label: '승인' },
+    { id: 'e7', from: 'promote', to: 'prod', kind: 'write', label: '승인 후에만' },
+    { id: 'e8', from: 'prod', to: 'rollback', kind: 'risk', label: '실패 시 롤백', when: 'production 스모크 실패' },
+  ],
+  // 단계 재생. 없으면 단계 버튼이 나오지 않는다. fail: 이 단계에서 실패로 보일 노드 (02 양식).
+  steps: [
+    { title: '릴리스를 발행하면 두 워크플로가 시작한다', nodes: ['release', 'image', 'preview'], edges: ['e1', 'e2'] },
+    { title: 'deploy 가 preview 환경으로 배포한다', nodes: ['preview', 'pv'], edges: ['e3'] },
+    { title: '스모크가 preview 환경을 읽는다', nodes: ['smoke', 'pv'], edges: ['e4'] },
+    { title: '스모크가 통과하면 승인으로 간다', nodes: ['smoke', 'gate'], edges: ['e5'] },
+    { title: '사람이 승인하면 promote 가 production 으로 배포한다', nodes: ['gate', 'promote', 'prod'], edges: ['e6', 'e7'] },
+    { title: 'production 스모크가 실패하면 직전 배포로 롤백한다', nodes: ['prod', 'rollback'], edges: ['e8'], fail: ['prod'] },
+  ],
+};
+// ===== LAYOUT: 비워 두면 자동으로 배치한다. =====
+// stack: 카드 하나로 묶을 group id 배열. place: { 노드 id: [열, 행] } (1부터 센다).
+const LAYOUT = { stack: ['host'] };
+window.TOPO = DATA;
+</script>
+<script>
+// kit: 양식 4개가 같이 쓰는 동작이다. 네 템플릿의 이 블록은 같다. 모양은 각 템플릿의 CSS 가 정한다.
+(() => {
+  const root = document.documentElement;
+  const fail = (msg) => { root.dataset.error = String(msg).slice(0, 300); };
+  addEventListener('error', (e) => fail(e.message || 'load error'), true);
+  addEventListener('unhandledrejection', (e) => fail((e.reason && e.reason.message) || e.reason));
+
+  const T = window.TOPO;
+  ['groups', 'nodes', 'edges', 'steps'].forEach((key) => { T[key] = T[key] || []; });
+  T.kinds = T.kinds && Object.keys(T.kinds).length ? T.kinds : { flow: '흐름' };
+  T.tones = T.tones || {};
+  const kindNames = Object.keys(T.kinds);
+  if (kindNames.length > 4) throw new Error(`kinds 는 4개까지다: ${kindNames.length}개`);
+  const seen = new Set();
+  T.nodes.forEach((n) => {
+    if (!n.id || seen.has(n.id)) throw new Error(`노드 id 가 없거나 겹친다: ${n.id}`);
+    seen.add(n.id);
+    n.group = n.group || null;
+    if (n.group && !T.groups.some((g) => g.id === n.group)) throw new Error(`노드 ${n.id}: 없는 group ${n.group}`);
+    n.tone = n.tone || 'plain';
+    n.label = n.label || n.id;
+    n.sub = n.sub || '';
+    n.note = n.note || '';
+  });
+  T.edges.forEach((e, index) => {
+    e.id = e.id || `e${index + 1}`;
+    if (!seen.has(e.from) || !seen.has(e.to)) throw new Error(`화살표 ${e.id}: 없는 노드 ${e.from} → ${e.to}`);
+    if (!(e.kind in T.kinds)) e.kind = kindNames[0];
+    e.k = `k${kindNames.indexOf(e.kind) + 1}`;
+    e.label = e.label || '';
+  });
+  T.steps.forEach((s, index) => {
+    s.nodes = s.nodes || [];
+    s.edges = s.edges || [];
+    s.edges.forEach((id) => { if (!T.edges.some((e) => e.id === id)) throw new Error(`단계 ${index + 1}: 없는 화살표 ${id}`); });
+  });
+  document.title = T.title || document.title;
+  ['fig-title', 'fig-desc'].forEach((id, index) => {
+    const slot = document.getElementById(id);
+    if (slot) slot.textContent = index ? (T.desc || '') : (T.title || '');
+  });
+
+  const SVG = 'http://www.w3.org/2000/svg';
+  const set = (made, props) => {
+    Object.entries(props || {}).forEach(([key, value]) => {
+      if (key === 'text') made.textContent = value;
+      else made.setAttribute(key, value);
+    });
+    return made;
+  };
+  const el = (tag, props, parent) => {
+    const made = set(document.createElement(tag), props);
+    if (parent) parent.append(made);
+    return made;
+  };
+  const svg = (tag, props, parent) => {
+    const made = set(document.createElementNS(SVG, tag), props);
+    if (parent) parent.append(made);
+    return made;
+  };
+  const node = (id) => T.nodes.find((n) => n.id === id);
+  const edge = (id) => T.edges.find((e) => e.id === id);
+  const near = (id) => {
+    const list = T.edges.filter((e) => e.from === id || e.to === id);
+    return { nodes: new Set([id, ...list.flatMap((e) => [e.from, e.to])]), edges: new Set(list.map((e) => e.id)) };
+  };
+  // LAYOUT 이 가리키는 id 가 DATA 에 있는지 본다. 없으면 오류로 멈춘다.
+  const must = (list, type, where) => (list || []).forEach((id) => {
+    const found = type === 'node' ? seen.has(id) : (type === 'edge' ? T.edges : T.groups).some((item) => item.id === id);
+    if (!found) throw new Error(`${where}: DATA 에 없는 ${{ node: '노드', edge: '화살표', group: '묶음' }[type]} ${id}`);
+  });
+  const warn = (msg) => { root.dataset.warn = root.dataset.warn ? `${root.dataset.warn} | ${msg}` : msg; };
+  const pen = document.createElement('canvas').getContext('2d');
+  const measure = (text, font) => {
+    pen.font = font;
+    return pen.measureText(text).width;
+  };
+  const height = (value) => { root.dataset.height = String(Math.ceil(value)); };
+
+  // 열 번호를 정한다. 화살표의 깊이, after 힌트, 묶음의 순서를 지킨다.
+  const layers = () => {
+    const last = (n) => !n.group && T.edges.some((e) => e.to === n.id) && !T.edges.some((e) => e.from === n.id && node(e.to).group);
+    const band = (id) => {
+      const n = node(id);
+      if (n.group) return T.groups.findIndex((g) => g.id === n.group);
+      return last(n) ? T.groups.length : -1;
+    };
+    const out = {};
+    T.nodes.forEach((n) => { out[n.id] = []; });
+    T.edges.forEach((e) => out[e.from].push(e));
+    const state = {};
+    const back = new Set();
+    const visit = (id) => {
+      state[id] = 1;
+      out[id].forEach((e) => {
+        if (state[e.to] === 1) back.add(e.id);
+        else if (!state[e.to]) visit(e.to);
+      });
+      state[id] = 2;
+    };
+    T.nodes.forEach((n) => { if (!state[n.id]) visit(n.id); });
+    const pairs = [];
+    T.edges.forEach((e) => {
+      const reverse = band(e.to) >= 0 && band(e.from) > band(e.to);
+      if (back.has(e.id) || e.from === e.to || reverse) { back.add(e.id); return; }
+      pairs.push([e.from, e.to]);
+    });
+    T.nodes.forEach((n) => { if (n.after && seen.has(n.after)) pairs.push([n.after, n.id]); });
+    const col = {};
+    T.nodes.forEach((n) => { col[n.id] = 0; });
+    for (let pass = 0; pass < T.nodes.length + T.groups.length + 2; pass += 1) {
+      let moved = false;
+      pairs.forEach(([a, b]) => { if (col[b] < col[a] + 1) { col[b] = col[a] + 1; moved = true; } });
+      for (let index = 1; index <= T.groups.length; index += 1) {
+        const before = T.nodes.filter((n) => band(n.id) >= 0 && band(n.id) < index).map((n) => col[n.id]);
+        if (!before.length) continue;
+        const floor = Math.max(...before) + 1;
+        T.nodes.filter((n) => band(n.id) === index).forEach((n) => { if (col[n.id] < floor) { col[n.id] = floor; moved = true; } });
+      }
+      if (!moved) break;
+    }
+    const used = [...new Set(Object.values(col))].sort((a, b) => a - b);
+    T.nodes.forEach((n) => { col[n.id] = used.indexOf(col[n.id]); });
+    return { col, back, count: used.length };
+  };
+  // 한 열 안에서 세로 위치를 정한다. 앞 노드의 가운데 높이를 따라가고, 겹치면 아래로 민다.
+  // 여러 열을 건너는 화살표는 중간 열마다 지나갈 자리(lane)를 받는다. gaps = [노드 뒤 노드, 노드 옆 lane, lane 옆 lane].
+  const settle = (col, count, back, sizeOf, gaps, top) => {
+    const y = {};
+    const lanes = {};
+    const long = T.edges.filter((e) => !back.has(e.id) && col[e.to] - col[e.from] > 1);
+    long.forEach((e) => { lanes[e.id] = []; });
+    const tail = (e) => (lanes[e.id] && lanes[e.id].length ? lanes[e.id][lanes[e.id].length - 1].y : y[e.from] + sizeOf(e.from) / 2);
+    for (let c = 0; c < count; c += 1) {
+      const items = T.nodes.filter((n) => col[n.id] === c).map((n, index) => {
+        const before = T.edges.filter((e) => e.to === n.id && !back.has(e.id) && col[e.from] < c).map(tail);
+        if (n.after && col[n.after] < c) before.push(y[n.after] + sizeOf(n.after) / 2);
+        const size = sizeOf(n.id);
+        return { id: n.id, size, want: before.length ? before.reduce((a, b) => a + b, 0) / before.length : top + index * (size + gaps[0]) + size / 2 };
+      });
+      long.filter((e) => col[e.from] < c && c < col[e.to]).forEach((e) => items.push({ lane: e.id, size: 0, want: tail(e) }));
+      let floor = -Infinity;
+      let last = null;
+      items.sort((a, b) => a.want - b.want).forEach((item) => {
+        const gap = !last ? 0 : (last.lane && item.lane ? gaps[2] : (last.lane || item.lane ? gaps[1] : gaps[0]));
+        const at = Math.max(item.want - item.size / 2, floor + gap);
+        if (item.lane) lanes[item.lane].push({ c, y: at });
+        else y[item.id] = at;
+        floor = at + item.size;
+        last = item;
+      });
+    }
+    const tops = Object.values(y).concat(Object.values(lanes).flatMap((list) => list.map((item) => item.y - gaps[1])));
+    const lift = top - Math.min(...tops);
+    Object.keys(y).forEach((id) => { y[id] += lift; });
+    Object.values(lanes).forEach((list) => list.forEach((item) => { item.y += lift; }));
+    return { y, lanes };
+  };
+
+  const HINT = '노드에 마우스를 올리세요. ▶ 는 단계를 재생합니다.';
+  const state = { focus: null, step: 0 };
+  let paint = null;
+  let timer = null;
+  let playBtn = null;
+  let cap = null;
+  let tools = null;
+
+  const active = () => {
+    if (state.focus) return near(state.focus);
+    if (!state.step) return null;
+    const now = T.steps[state.step - 1];
+    return { nodes: new Set(now.nodes), edges: new Set(now.edges) };
+  };
+  const caption = () => {
+    if (!cap) return;
+    cap.textContent = '';
+    const found = state.focus && node(state.focus);
+    if (found) {
+      el('b', { text: found.label }, cap);
+      cap.append([found.sub, found.note].filter(Boolean).map((part) => ` · ${part}`).join('').replace(' ·', ' —'));
+    } else if (state.step) {
+      el('b', { text: `단계 ${state.step}/${T.steps.length}` }, cap);
+      cap.append(` ${T.steps[state.step - 1].title || ''}`);
+    } else {
+      cap.textContent = T.steps.length ? HINT : '노드에 마우스를 올리세요.';
+    }
+  };
+  const refresh = () => {
+    const now = active();
+    root.dataset.step = String(state.step);
+    root.dataset.focus = state.focus || '';
+    root.classList.toggle('has-active', Boolean(now));
+    document.querySelectorAll('[data-node],[data-edge]').forEach((item) => {
+      const on = Boolean(now) && (item.dataset.node ? now.nodes.has(item.dataset.node) : now.edges.has(item.dataset.edge));
+      item.classList.toggle('is-on', on);
+      item.classList.toggle('is-off', Boolean(now) && !on);
+    });
+    caption();
+    if (paint) paint({ focus: state.focus, step: state.step, active: now });
+  };
+  const focus = (id) => {
+    const next = id || null;
+    if (next === state.focus) return;
+    state.focus = next;
+    refresh();
+  };
+  const step = (next) => {
+    const count = T.steps.length + 1;
+    state.step = ((next % count) + count) % count;
+    refresh();
+  };
+  const stop = () => {
+    clearInterval(timer);
+    timer = null;
+    if (playBtn) playBtn.textContent = '▶';
+  };
+  const play = () => {
+    step(1);
+    playBtn.textContent = '■';
+    timer = setInterval(() => (state.step >= T.steps.length ? stop() : step(state.step + 1)), 1700);
+  };
+  const button = (text, label, fn, parent) => {
+    const made = el('button', { class: 'kit-btn', type: 'button', text, title: label, 'aria-label': label }, parent);
+    made.addEventListener('click', fn);
+    return made;
+  };
+  const tab = () => document.querySelectorAll('[data-node]').forEach((item) => {
+    if (item.hasAttribute('tabindex') || item.hasAttribute('data-notab')) return;
+    const found = node(item.dataset.node);
+    item.setAttribute('tabindex', '0');
+    if (found && !item.getAttribute('aria-label')) item.setAttribute('aria-label', [found.label, found.sub].filter(Boolean).join(' — '));
+  });
+  const hit = (target) => {
+    const found = target && target.closest ? target.closest('[data-node]') : null;
+    return found ? found.dataset.node : null;
+  };
+
+  const init = (opts) => {
+    paint = (opts && opts.paint) || null;
+    const bar = document.getElementById('bar');
+    if (T.steps.length) {
+      button('‹', '이전 단계', () => { stop(); step(state.step - 1); }, bar);
+      playBtn = button('▶', '단계 재생', () => (timer ? stop() : play()), bar);
+      button('›', '다음 단계', () => { stop(); step(state.step + 1); }, bar);
+      button('전체', '전체 보기', () => { stop(); step(0); }, bar);
+    }
+    cap = el('span', { class: 'kit-cap', id: 'cap', 'aria-live': 'polite' }, bar);
+    tools = el('span', { class: 'kit-tools' }, bar);
+    tab();
+    document.addEventListener('mouseover', (e) => focus(hit(e.target)));
+    root.addEventListener('mouseleave', () => focus(null));
+    document.addEventListener('focusin', (e) => focus(hit(e.target)));
+    document.addEventListener('focusout', () => focus(null));
+    addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'topo-step') { stop(); step(Number(e.data.step) || 0); }
+    });
+    const params = new URLSearchParams(location.search);
+    state.step = Math.min(Math.max(Number(params.get('step')) || 0, 0), T.steps.length);
+    state.focus = node(params.get('focus')) ? params.get('focus') : null;
+    refresh();
+    root.dataset.nodes = String(new Set([...document.querySelectorAll('[data-node]')].map((item) => item.dataset.node)).size);
+    root.dataset.edges = String(new Set([...document.querySelectorAll('[data-edge]')].map((item) => item.dataset.edge)).size);
+    if (Number(root.dataset.nodes) !== T.nodes.length) warn(`노드 ${T.nodes.length}개 중 ${root.dataset.nodes}개만 그렸다`);
+    if (Number(root.dataset.edges) !== T.edges.length) warn(`화살표 ${T.edges.length}개 중 ${root.dataset.edges}개만 그렸다`);
+    root.dataset.ready = '1';
+  };
+  const tool = (text, label, fn) => button(text, label, fn, tools);
+
+  window.Kit = { el, svg, node, edge, near, must, warn, measure, height, layers, settle, init, tab, tool, focus, step, refresh, state };
+})();
+</script>
+<script>
+(() => {
+  const { svg, el, node, measure, warn } = Kit;
+  const T = window.TOPO;
+  const ICONS = {
+    success: '<circle cx="8" cy="8" r="8" fill="#1a7f37"/><path d="M4.6 8.3l2.2 2.2 4.6-4.8" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    failure: '<circle cx="8" cy="8" r="8" fill="#d1242f"/><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>',
+    running: '<circle class="spin" cx="8" cy="8" r="6.6" fill="none" stroke="#bf8700" stroke-width="1.8" stroke-dasharray="30 12"/><circle cx="8" cy="8" r="3" fill="#bf8700"/>',
+    waiting: '<circle cx="8" cy="8" r="7" fill="none" stroke="#9a6700" stroke-width="1.6"/><path d="M8 4.4V8l2.4 1.5" fill="none" stroke="#9a6700" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    queued: '<circle cx="8" cy="8" r="7" fill="none" stroke="#818b98" stroke-width="1.6"/>',
+  };
+  const STATE = { success: '성공', failure: '실패', running: '실행 중', waiting: '승인 대기', queued: '대기' };
+  const PILL = { new: T.tones.new || '신규', warn: T.tones.warn || '주의' };
+  const graph = document.getElementById('graph');
+  const run = document.getElementById('run');
+  const fit = document.getElementById('fit');
+  graph.setAttribute('aria-label', `${T.title || ''} — 노드 ${T.nodes.length}개와 연결선 ${T.edges.length}개`);
+  const wires = svg('svg', { class: 'wires', 'aria-hidden': 'true' }, graph);
+  const jobs = {};
+
+  Kit.must(LAYOUT.stack, 'group', 'LAYOUT.stack');
+  Kit.must(Object.keys(LAYOUT.place || {}), 'node', 'LAYOUT.place');
+  const { col: depth } = Kit.layers();
+  const stacked = new Set(LAYOUT.stack || []);
+  const place = LAYOUT.place || {};
+  const colOf = {};
+  T.nodes.forEach((n) => { colOf[n.id] = depth[n.id]; });
+  T.groups.filter((g) => stacked.has(g.id)).forEach((g) => {
+    const members = T.nodes.filter((n) => n.group === g.id);
+    const first = Math.min(...members.map((n) => depth[n.id]));
+    members.forEach((n) => { colOf[n.id] = first; });
+  });
+  T.nodes.forEach((n) => { if (place[n.id]) colOf[n.id] = place[n.id][0] - 1; });
+  const used = [...new Set(Object.values(colOf))].sort((a, b) => a - b);
+  T.nodes.forEach((n) => { colOf[n.id] = used.indexOf(colOf[n.id]); });
+  const rowOf = {};
+  used.forEach((unused, c) => {
+    let next = 0;
+    T.nodes.filter((n) => colOf[n.id] === c).forEach((n) => {
+      rowOf[n.id] = place[n.id] ? place[n.id][1] - 1 : next;
+      next = Math.max(next, rowOf[n.id] + 1);
+    });
+  });
+  const rows = Math.max(...Object.values(rowOf)) + 1;
+  const NAME = '600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", sans-serif';
+  const SUB = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", sans-serif';
+  const widths = used.map((unused, c) => {
+    const names = T.nodes.filter((n) => colOf[n.id] === c).map((n) => Math.max(measure(n.label, NAME), Math.min(170, measure(n.sub, SUB))) + 50);
+    return Math.round(Math.min(250, Math.max(124, ...names)));
+  });
+  graph.style.gridTemplateColumns = widths.map((w) => `${w}px`).join(' ');
+  graph.style.gridTemplateRows = `repeat(${rows}, 72px)`;
+
+  const makeJob = (n, parent) => {
+    const job = el('div', { class: 'job', 'data-node': n.id, 'data-notab': '' }, parent);
+    const main = el('button', { class: 'job-main', type: 'button', 'aria-expanded': 'false' }, job);
+    const st = el('span', { class: 'st' }, main);
+    const nm = el('span', { class: 'nm' }, main);
+    el('b', { text: n.label }, nm);
+    if (n.sub) el('small', { text: n.sub }, nm);
+    if (PILL[n.tone]) el('span', { class: `lb ${n.tone}`, text: PILL[n.tone] }, job);
+    const more = el('div', { class: 'job-more', hidden: '' }, job);
+    if (n.note) el('p', { text: n.note }, more);
+    const list = el('dl', {}, more);
+    const fields = [];
+    if (n.sub) fields.push(['설명', n.sub]);
+    const before = T.edges.filter((e) => e.to === n.id).map((e) => `${node(e.from).label}${e.label ? ` (${e.label})` : ''}`);
+    const after = T.edges.filter((e) => e.from === n.id).map((e) => `${node(e.to).label}${e.label ? ` (${e.label})` : ''}`);
+    if (before.length) fields.push(['앞', before.join(', ')]);
+    if (after.length) fields.push(['뒤', after.join(', ')]);
+    fields.forEach(([key, value]) => { el('dt', { text: key }, list); el('dd', { text: value }, list); });
+    main.addEventListener('click', () => {
+      const open = more.hidden;
+      Object.values(jobs).forEach((other) => { other.more.hidden = true; other.main.setAttribute('aria-expanded', 'false'); });
+      more.hidden = !open;
+      main.setAttribute('aria-expanded', String(open));
+    });
+    if (rowOf[n.id] === rows - 1 && rows > 1) job.classList.add('up');
+    if (colOf[n.id] === used.length - 1 && used.length > 1) job.classList.add('end');
+    jobs[n.id] = { job, main, st, more };
+    return job;
+  };
+
+  const cards = {};
+  T.groups.filter((g) => stacked.has(g.id)).forEach((g) => {
+    const members = T.nodes.filter((n) => n.group === g.id).sort((a, b) => rowOf[a.id] - rowOf[b.id]);
+    const top = rowOf[members[0].id];
+    const card = el('div', { class: 'group', style: `grid-column:${colOf[members[0].id] + 1};grid-row:${top + 1} / span ${rowOf[members[members.length - 1].id] - top + 1}` }, graph);
+    el('span', { class: 'group-tab', text: g.label, title: g.sub || '' }, card);
+    members.forEach((n) => { makeJob(n, card).style.gridRow = rowOf[n.id] - top + 1; });
+    cards[g.id] = card;
+  });
+  T.nodes.filter((n) => !stacked.has(n.group)).forEach((n) => {
+    const job = makeJob(n, graph);
+    job.style.gridColumn = colOf[n.id] + 1;
+    job.style.gridRow = rowOf[n.id] + 1;
+  });
+  const zones = T.groups.filter((g) => !stacked.has(g.id) && T.nodes.some((n) => n.group === g.id)).map((g) => {
+    const zone = el('div', { class: 'zone' }, graph);
+    el('span', { text: [g.label, g.sub].filter(Boolean).join(' · ') }, zone);
+    return [g, zone];
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    Object.values(jobs).forEach((other) => { other.more.hidden = true; other.main.setAttribute('aria-expanded', 'false'); });
+  });
+
+  const box = (item) => {
+    let x = 0;
+    let y = 0;
+    for (let at = item; at && at !== graph; at = at.offsetParent) { x += at.offsetLeft; y += at.offsetTop; }
+    return { x, y, w: item.offsetWidth, h: item.offsetHeight };
+  };
+  const shell = (id) => (stacked.has(node(id).group) ? box(cards[node(id).group]) : box(jobs[id].main));
+  const port = (id, side) => {
+    const inner = box(jobs[id].main);
+    const outer = shell(id);
+    return [side === 'r' ? outer.x + outer.w : outer.x, inner.y + inner.h / 2];
+  };
+  const rounded = (points) => {
+    let d = `M${points[0][0]},${points[0][1]}`;
+    for (let i = 1; i < points.length - 1; i += 1) {
+      const [px, py] = points[i - 1];
+      const [cx, cy] = points[i];
+      const [nx, ny] = points[i + 1];
+      const r = Math.min(7, Math.hypot(cx - px, cy - py) / 2, Math.hypot(nx - cx, ny - cy) / 2);
+      d += `L${cx - Math.sign(cx - px) * r},${cy - Math.sign(cy - py) * r}Q${cx},${cy} ${cx + Math.sign(nx - cx) * r},${cy + Math.sign(ny - cy) * r}`;
+    }
+    const last = points[points.length - 1];
+    return `${d}L${last[0]},${last[1]}`;
+  };
+  // 가로 구간이 다른 카드를 지나는지 본다.
+  const hits = (points, e) => {
+    const found = [];
+    for (let i = 1; i < points.length; i += 1) {
+      const [ax, ay] = points[i - 1];
+      const [bx, by] = points[i];
+      if (ay !== by) continue;
+      T.nodes.forEach((n) => {
+        if (n.id === e.from || n.id === e.to) return;
+        const b = shell(n.id);
+        if (ay > b.y + 2 && ay < b.y + b.h - 2 && Math.max(ax, bx) > b.x + 2 && Math.min(ax, bx) < b.x + b.w - 2) found.push(n.id);
+      });
+    }
+    return [...new Set(found)];
+  };
+  const draw = () => {
+    wires.textContent = '';
+    zones.forEach(([g, zone]) => {
+      const boxes = T.nodes.filter((n) => n.group === g.id).map((n) => box(jobs[n.id].main));
+      const left = Math.min(...boxes.map((b) => b.x)) - 10;
+      const top = Math.min(...boxes.map((b) => b.y)) - 14;
+      const right = Math.max(...boxes.map((b) => b.x + b.w)) + 10;
+      const bottom = Math.max(...boxes.map((b) => b.y + b.h)) + 10;
+      Object.assign(zone.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+    });
+    const crossed = [];
+    let detours = 0;
+    T.edges.forEach((e) => {
+      let [x1, y1] = port(e.from, 'r');
+      const same = e.from !== e.to && stacked.has(node(e.from).group) && node(e.from).group === node(e.to).group;
+      let [x2, y2] = port(e.to, same || e.from === e.to ? 'r' : 'l');
+      let points = [];
+      let tip = 0;
+      if (e.from === e.to) {
+        y1 -= 9;
+        y2 += 9;
+        points = [[x1, y1], [x1 + 15, y1], [x1 + 15, y2], [x2, y2]];
+        tip = 1;
+      } else if (same) {
+        points = [[x1, y1], [x1 + 16, y1], [x1 + 16, y2], [x2, y2]];
+        tip = 1;
+      } else if (colOf[e.to] <= colOf[e.from]) {
+        const lane = graph.scrollHeight - 16;
+        points = [[x1, y1], [x1 + 12, y1], [x1 + 12, lane], [x2 - 12, lane], [x2 - 12, y2], [x2, y2]];
+        tip = -1;
+      } else {
+        const direct = Math.abs(y1 - y2) < 1 ? [[x1, y1], [x2, y2]] : [[x1, y1], [x1 + 11, y1], [x1 + 11, y2], [x2, y2]];
+        points = direct;
+        if (hits(direct, e).length) {
+          const from = shell(e.from);
+          const to = shell(e.to);
+          const shift = (detours % 3) * 5;
+          detours += 1;
+          const lanes = [to.y - 9 - shift, to.y + to.h + 9 + shift, from.y - 9 - shift, from.y + from.h + 9 + shift];
+          const routes = lanes.map((lane) => [[x1, y1], [x1 + 11, y1], [x1 + 11, lane], [x2 - 8 - shift, lane], [x2 - 8 - shift, y2], [x2, y2]]);
+          points = routes.find((route) => !hits(route, e).length) || direct;
+        }
+      }
+      hits(points, e).forEach((id) => crossed.push(`${e.id}→${id}`));
+      svg('path', { d: rounded(points), 'data-edge': e.id }, wires);
+      if (tip) svg('path', { class: 'tip', d: `M${x2 + tip * 5},${y2}l${tip * 8},-5v10Z`, 'data-edge': e.id }, wires);
+      svg('circle', { cx: x1, cy: y1, r: 4, 'data-edge': e.id }, wires);
+      svg('circle', { cx: x2, cy: y2, r: 4, 'data-edge': e.id }, wires);
+    });
+    return [...new Set(crossed)];
+  };
+
+  let manual = 0;
+  const scale = () => {
+    const natural = Math.min(1, (run.clientWidth - 2) / graph.offsetWidth);
+    const value = manual || natural;
+    graph.style.transform = `scale(${value})`;
+    fit.style.width = `${graph.offsetWidth * value}px`;
+    fit.style.height = `${graph.offsetHeight * value}px`;
+    return value;
+  };
+  const zoomBox = document.getElementById('zoom');
+  [['맞춤', '화면에 맞춤', 0], ['−', '축소', 1 / 1.15], ['+', '확대', 1.15]].forEach(([text, label, factor]) => {
+    el('button', { class: 'kit-btn', type: 'button', text, title: label, 'aria-label': label }, zoomBox).addEventListener('click', () => {
+      manual = factor ? Math.min(1.6, Math.max(0.5, scale() * factor)) : 0;
+      scale();
+    });
+  });
+
+  const span = {};
+  T.steps.forEach((s, index) => s.nodes.forEach((id) => { span[id] = span[id] ? [span[id][0], index + 1] : [index + 1, index + 1]; }));
+  const status = (n, step) => {
+    const approval = n.role === 'approval';
+    if (!step) return approval ? 'waiting' : 'queued';
+    if ((T.steps[step - 1].fail || []).includes(n.id)) return 'failure';
+    const [first, last] = span[n.id] || [Infinity, Infinity];
+    if (step < first) return 'queued';
+    if (approval) return step === first ? 'waiting' : 'success';
+    if (step > last || n.role === 'actor') return 'success';
+    return 'running';
+  };
+  const paint = ({ step }) => {
+    T.nodes.forEach((n) => {
+      const now = status(n, step);
+      const made = jobs[n.id];
+      if (made.st.dataset.st === now) return;
+      made.st.dataset.st = now;
+      made.st.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="${STATE[now]}">${ICONS[now]}</svg>`;
+    });
+  };
+
+  draw().forEach((item) => warn(`연결선이 카드를 지난다: ${item}. LAYOUT.place 로 행을 옮긴다`));
+  scale();
+  new ResizeObserver(() => { scale(); draw(); }).observe(run);
+  Kit.height(graph.offsetHeight * Math.min(1, 1050 / graph.offsetWidth) + 150);
+  Kit.init({ paint });
+})();
+</script>
+</body>
+</html>

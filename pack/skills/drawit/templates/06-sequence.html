@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="topology-form" content="06">
+<title>topology 그림 — 06 시퀀스 식</title>
+<style>
+/* 배치 전용. 색과 글꼴은 각 데모가 --kit-* 변수로 정한다. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--kit-bg, #fff);
+  color: var(--kit-fg, #111);
+  font: 14px/1.45 var(--kit-font, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif);
+}
+.kit-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--kit-line, #ddd);
+  background: var(--kit-bar, transparent);
+}
+.kit-btn {
+  flex: none;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--kit-line, #ddd);
+  border-radius: var(--kit-radius, 6px);
+  background: var(--kit-btn, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.kit-btn:hover { border-color: var(--kit-accent, #06c); }
+.kit-btn:focus-visible { outline: 2px solid var(--kit-accent, #06c); outline-offset: 1px; }
+.kit-cap {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--kit-muted, #666);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit-cap b { color: var(--kit-fg, #111); }
+.kit-tools { display: flex; flex: none; gap: 6px; }
+.kit-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.kit-stage > svg { display: block; width: 100%; height: 100%; }
+[data-node] { cursor: pointer; }
+[data-node]:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+:root {
+  --kit-bg: #fff; --kit-fg: #333; --kit-muted: #666; --kit-line: #c8bfe8; --kit-accent: #9370db; --kit-btn: #ececff; --kit-radius: 3px;
+  --kit-font: "Trebuchet MS", Verdana, Arial, "Apple SD Gothic Neo", sans-serif;
+}
+.kit-stage { padding: 6px 10px; }
+.lane { stroke: #c9c9c9; }
+.lane.g1 { fill: #f6f4ff; }
+.lane.g2 { fill: #fff8ec; }
+.lane.g3 { fill: #eefaf3; }
+.lane.g4 { fill: #eef6fd; }
+.lane-name { fill: #333; font-size: 14px; font-weight: 700; }
+.life { stroke: #999; stroke-width: 1; }
+.actor rect { fill: #ececff; stroke: #9370db; stroke-width: 1.2; }
+.actor .stick { fill: none; stroke: #9370db; stroke-width: 1.6; stroke-linecap: round; }
+.actor .head { fill: #ececff; stroke: #9370db; stroke-width: 1.6; }
+.actor text { fill: #333; font-size: 13.5px; }
+.actor.is-on rect, .actor.is-on .head { fill: #d9d0ff; stroke-width: 2.4; }
+.actor.is-off { opacity: .4; }
+.msg .wire { fill: none; stroke: #333; stroke-width: 1.6; }
+.msg.k3 .wire, .msg.k4 .wire { stroke-dasharray: 3 3; }
+.msg .tip { fill: #333; stroke: #333; stroke-width: 1.4; stroke-linejoin: round; }
+.msg .open { fill: none; stroke: #333; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.msg .words { fill: #333; font-size: 13.5px; }
+.msg .num { fill: #333; }
+.msg .num-text { fill: #fff; font-size: 11px; font-weight: 700; }
+.msg .frame { fill: none; stroke: #9370db; stroke-width: 1.2; }
+.msg .frame-tag { fill: #ececff; stroke: #9370db; stroke-width: 1.2; }
+.msg .frame-word { fill: #333; font-size: 12px; font-weight: 700; }
+.msg, .note { transition: opacity .2s; }
+.msg.is-off { opacity: .22; }
+.msg.past { opacity: .62; }
+.msg.future { opacity: 0; }
+.msg.is-on .wire { stroke: #6b3fd4; stroke-width: 2.6; }
+.msg.is-on .tip { fill: #6b3fd4; stroke: #6b3fd4; }
+.msg.is-on .open { stroke: #6b3fd4; stroke-width: 2.6; }
+.msg.is-on .num { fill: #6b3fd4; }
+.msg.is-on .words { font-weight: 700; }
+.note rect { fill: #fff5ad; stroke: #aaaa33; }
+.note text { fill: #333; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="kit-bar" id="bar"></div>
+<div class="kit-stage" id="stage">
+  <svg id="canvas" role="img" aria-labelledby="fig-title fig-desc">
+    <title id="fig-title"></title>
+    <desc id="fig-desc"></desc>
+    <g id="lanes"></g><g id="lives"></g><g id="msgs"></g><g id="actors"></g>
+  </svg>
+</div>
+<script>
+// ===== DATA: 그림의 내용이다. 이 블록을 바꾼다. =====
+const DATA = {
+  title: '배포 과정 (예시)',
+  desc: 'preview 로 먼저 배포한다. 사람이 승인하면 production 으로 올린다.',
+  // 묶음(경계). 순서가 왼쪽에서 오른쪽의 순서다.
+  groups: [
+    { id: 'ci', label: 'CI 파이프라인', sub: '예시 저장소' },
+    { id: 'host', label: '호스팅', sub: '예시 서비스' },
+  ],
+  // tone 의 이름표. new 와 warn 만 그림에 보인다.
+  tones: { new: '신규', warn: '사람 승인' },
+  // tone: plain(기본) | new(바뀌는 것) | warn(주의·승인) | ext(다른 시스템). role: actor(사람) | approval(승인 지점).
+  // after: 화살표가 없어도 이 노드 뒤에 둔다. icon 은 04 양식만 쓴다.
+  nodes: [
+    { id: 'release', role: 'actor', label: '릴리스 발행', sub: 'v1.2.3 · 사람', note: '경계 밖의 행위자', icon: 'tag' },
+    { id: 'image', group: 'ci', label: 'image-build', sub: '컨테이너 이미지', note: '기존 자동', icon: 'box' },
+    { id: 'preview', group: 'ci', tone: 'new', label: 'deploy · preview', sub: '--branch release-<tag>', note: '새 자동 트리거', icon: 'upload' },
+    { id: 'smoke', group: 'ci', after: 'preview', label: 'preview 스모크', sub: '렌더 · JSON · 헤더', note: '실패하면 승인으로 가지 않는다', icon: 'pulse' },
+    { id: 'gate', group: 'ci', tone: 'warn', role: 'approval', label: '승인', sub: '보호된 환경', note: '사람이 누르는 유일한 지점', icon: 'lock' },
+    { id: 'promote', group: 'ci', tone: 'new', label: 'promote', sub: '--branch main', note: '같은 산출물을 다시 배포한다', icon: 'up' },
+    { id: 'rollback', group: 'host', tone: 'new', label: '롤백', sub: '직전 배포 복원', note: '호스팅의 기능', icon: 'undo' },
+    { id: 'pv', group: 'host', tone: 'ext', label: 'preview 환경', sub: 'release-<tag>.example.dev', note: '사용자에게 노출되지 않는다', icon: 'eye' },
+    { id: 'prod', group: 'host', tone: 'ext', label: 'production', sub: 'www.example.com', note: '여기서 라이브가 된다', icon: 'globe' },
+  ],
+  // 화살표의 종류. 4개까지다. 순서대로 선 모양이 정해진다.
+  kinds: { control: '트리거 · 승인', write: '배포', data: '읽기', risk: '실패 시 롤백' },
+  // id 를 비우면 e1, e2 … 가 붙는다. when: 조건이 있을 때만 일어난다 (06 은 opt 틀로 그린다).
+  edges: [
+    { id: 'e1', from: 'release', to: 'image', kind: 'control', label: '워크플로 시작' },
+    { id: 'e2', from: 'release', to: 'preview', kind: 'control', label: '워크플로 시작' },
+    { id: 'e3', from: 'preview', to: 'pv', kind: 'write', label: 'preview 배포' },
+    { id: 'e4', from: 'smoke', to: 'pv', kind: 'data', label: '실측 읽기' },
+    { id: 'e5', from: 'smoke', to: 'gate', kind: 'control', label: '통과하면 진행' },
+    { id: 'e6', from: 'gate', to: 'promote', kind: 'control', label: '승인' },
+    { id: 'e7', from: 'promote', to: 'prod', kind: 'write', label: '승인 후에만' },
+    { id: 'e8', from: 'prod', to: 'rollback', kind: 'risk', label: '실패 시 롤백', when: 'production 스모크 실패' },
+  ],
+  // 단계 재생. 없으면 단계 버튼이 나오지 않는다. fail: 이 단계에서 실패로 보일 노드 (02 양식).
+  steps: [
+    { title: '릴리스를 발행하면 두 워크플로가 시작한다', nodes: ['release', 'image', 'preview'], edges: ['e1', 'e2'] },
+    { title: 'deploy 가 preview 환경으로 배포한다', nodes: ['preview', 'pv'], edges: ['e3'] },
+    { title: '스모크가 preview 환경을 읽는다', nodes: ['smoke', 'pv'], edges: ['e4'] },
+    { title: '스모크가 통과하면 승인으로 간다', nodes: ['smoke', 'gate'], edges: ['e5'] },
+    { title: '사람이 승인하면 promote 가 production 으로 배포한다', nodes: ['gate', 'promote', 'prod'], edges: ['e6', 'e7'] },
+    { title: 'production 스모크가 실패하면 직전 배포로 롤백한다', nodes: ['prod', 'rollback'], edges: ['e8'], fail: ['prod'] },
+  ],
+};
+// ===== LAYOUT: 비워 두면 자동으로 배치한다. =====
+// order: 참여자의 순서 (노드 id 배열). gap: 생명선 사이의 간격 (기본 134).
+// notes: [{ over: 노드 id, after: 화살표 id, text: '글' }]
+const LAYOUT = { notes: [{ over: 'gate', after: 'e5', text: '사람이 누르는 유일한 지점' }] };
+window.TOPO = DATA;
+</script>
+<script>
+// kit: 양식 4개가 같이 쓰는 동작이다. 네 템플릿의 이 블록은 같다. 모양은 각 템플릿의 CSS 가 정한다.
+(() => {
+  const root = document.documentElement;
+  const fail = (msg) => { root.dataset.error = String(msg).slice(0, 300); };
+  addEventListener('error', (e) => fail(e.message || 'load error'), true);
+  addEventListener('unhandledrejection', (e) => fail((e.reason && e.reason.message) || e.reason));
+
+  const T = window.TOPO;
+  ['groups', 'nodes', 'edges', 'steps'].forEach((key) => { T[key] = T[key] || []; });
+  T.kinds = T.kinds && Object.keys(T.kinds).length ? T.kinds : { flow: '흐름' };
+  T.tones = T.tones || {};
+  const kindNames = Object.keys(T.kinds);
+  if (kindNames.length > 4) throw new Error(`kinds 는 4개까지다: ${kindNames.length}개`);
+  const seen = new Set();
+  T.nodes.forEach((n) => {
+    if (!n.id || seen.has(n.id)) throw new Error(`노드 id 가 없거나 겹친다: ${n.id}`);
+    seen.add(n.id);
+    n.group = n.group || null;
+    if (n.group && !T.groups.some((g) => g.id === n.group)) throw new Error(`노드 ${n.id}: 없는 group ${n.group}`);
+    n.tone = n.tone || 'plain';
+    n.label = n.label || n.id;
+    n.sub = n.sub || '';
+    n.note = n.note || '';
+  });
+  T.edges.forEach((e, index) => {
+    e.id = e.id || `e${index + 1}`;
+    if (!seen.has(e.from) || !seen.has(e.to)) throw new Error(`화살표 ${e.id}: 없는 노드 ${e.from} → ${e.to}`);
+    if (!(e.kind in T.kinds)) e.kind = kindNames[0];
+    e.k = `k${kindNames.indexOf(e.kind) + 1}`;
+    e.label = e.label || '';
+  });
+  T.steps.forEach((s, index) => {
+    s.nodes = s.nodes || [];
+    s.edges = s.edges || [];
+    s.edges.forEach((id) => { if (!T.edges.some((e) => e.id === id)) throw new Error(`단계 ${index + 1}: 없는 화살표 ${id}`); });
+  });
+  document.title = T.title || document.title;
+  ['fig-title', 'fig-desc'].forEach((id, index) => {
+    const slot = document.getElementById(id);
+    if (slot) slot.textContent = index ? (T.desc || '') : (T.title || '');
+  });
+
+  const SVG = 'http://www.w3.org/2000/svg';
+  const set = (made, props) => {
+    Object.entries(props || {}).forEach(([key, value]) => {
+      if (key === 'text') made.textContent = value;
+      else made.setAttribute(key, value);
+    });
+    return made;
+  };
+  const el = (tag, props, parent) => {
+    const made = set(document.createElement(tag), props);
+    if (parent) parent.append(made);
+    return made;
+  };
+  const svg = (tag, props, parent) => {
+    const made = set(document.createElementNS(SVG, tag), props);
+    if (parent) parent.append(made);
+    return made;
+  };
+  const node = (id) => T.nodes.find((n) => n.id === id);
+  const edge = (id) => T.edges.find((e) => e.id === id);
+  const near = (id) => {
+    const list = T.edges.filter((e) => e.from === id || e.to === id);
+    return { nodes: new Set([id, ...list.flatMap((e) => [e.from, e.to])]), edges: new Set(list.map((e) => e.id)) };
+  };
+  // LAYOUT 이 가리키는 id 가 DATA 에 있는지 본다. 없으면 오류로 멈춘다.
+  const must = (list, type, where) => (list || []).forEach((id) => {
+    const found = type === 'node' ? seen.has(id) : (type === 'edge' ? T.edges : T.groups).some((item) => item.id === id);
+    if (!found) throw new Error(`${where}: DATA 에 없는 ${{ node: '노드', edge: '화살표', group: '묶음' }[type]} ${id}`);
+  });
+  const warn = (msg) => { root.dataset.warn = root.dataset.warn ? `${root.dataset.warn} | ${msg}` : msg; };
+  const pen = document.createElement('canvas').getContext('2d');
+  const measure = (text, font) => {
+    pen.font = font;
+    return pen.measureText(text).width;
+  };
+  const height = (value) => { root.dataset.height = String(Math.ceil(value)); };
+
+  // 열 번호를 정한다. 화살표의 깊이, after 힌트, 묶음의 순서를 지킨다.
+  const layers = () => {
+    const last = (n) => !n.group && T.edges.some((e) => e.to === n.id) && !T.edges.some((e) => e.from === n.id && node(e.to).group);
+    const band = (id) => {
+      const n = node(id);
+      if (n.group) return T.groups.findIndex((g) => g.id === n.group);
+      return last(n) ? T.groups.length : -1;
+    };
+    const out = {};
+    T.nodes.forEach((n) => { out[n.id] = []; });
+    T.edges.forEach((e) => out[e.from].push(e));
+    const state = {};
+    const back = new Set();
+    const visit = (id) => {
+      state[id] = 1;
+      out[id].forEach((e) => {
+        if (state[e.to] === 1) back.add(e.id);
+        else if (!state[e.to]) visit(e.to);
+      });
+      state[id] = 2;
+    };
+    T.nodes.forEach((n) => { if (!state[n.id]) visit(n.id); });
+    const pairs = [];
+    T.edges.forEach((e) => {
+      const reverse = band(e.to) >= 0 && band(e.from) > band(e.to);
+      if (back.has(e.id) || e.from === e.to || reverse) { back.add(e.id); return; }
+      pairs.push([e.from, e.to]);
+    });
+    T.nodes.forEach((n) => { if (n.after && seen.has(n.after)) pairs.push([n.after, n.id]); });
+    const col = {};
+    T.nodes.forEach((n) => { col[n.id] = 0; });
+    for (let pass = 0; pass < T.nodes.length + T.groups.length + 2; pass += 1) {
+      let moved = false;
+      pairs.forEach(([a, b]) => { if (col[b] < col[a] + 1) { col[b] = col[a] + 1; moved = true; } });
+      for (let index = 1; index <= T.groups.length; index += 1) {
+        const before = T.nodes.filter((n) => band(n.id) >= 0 && band(n.id) < index).map((n) => col[n.id]);
+        if (!before.length) continue;
+        const floor = Math.max(...before) + 1;
+        T.nodes.filter((n) => band(n.id) === index).forEach((n) => { if (col[n.id] < floor) { col[n.id] = floor; moved = true; } });
+      }
+      if (!moved) break;
+    }
+    const used = [...new Set(Object.values(col))].sort((a, b) => a - b);
+    T.nodes.forEach((n) => { col[n.id] = used.indexOf(col[n.id]); });
+    return { col, back, count: used.length };
+  };
+  // 한 열 안에서 세로 위치를 정한다. 앞 노드의 가운데 높이를 따라가고, 겹치면 아래로 민다.
+  // 여러 열을 건너는 화살표는 중간 열마다 지나갈 자리(lane)를 받는다. gaps = [노드 뒤 노드, 노드 옆 lane, lane 옆 lane].
+  const settle = (col, count, back, sizeOf, gaps, top) => {
+    const y = {};
+    const lanes = {};
+    const long = T.edges.filter((e) => !back.has(e.id) && col[e.to] - col[e.from] > 1);
+    long.forEach((e) => { lanes[e.id] = []; });
+    const tail = (e) => (lanes[e.id] && lanes[e.id].length ? lanes[e.id][lanes[e.id].length - 1].y : y[e.from] + sizeOf(e.from) / 2);
+    for (let c = 0; c < count; c += 1) {
+      const items = T.nodes.filter((n) => col[n.id] === c).map((n, index) => {
+        const before = T.edges.filter((e) => e.to === n.id && !back.has(e.id) && col[e.from] < c).map(tail);
+        if (n.after && col[n.after] < c) before.push(y[n.after] + sizeOf(n.after) / 2);
+        const size = sizeOf(n.id);
+        return { id: n.id, size, want: before.length ? before.reduce((a, b) => a + b, 0) / before.length : top + index * (size + gaps[0]) + size / 2 };
+      });
+      long.filter((e) => col[e.from] < c && c < col[e.to]).forEach((e) => items.push({ lane: e.id, size: 0, want: tail(e) }));
+      let floor = -Infinity;
+      let last = null;
+      items.sort((a, b) => a.want - b.want).forEach((item) => {
+        const gap = !last ? 0 : (last.lane && item.lane ? gaps[2] : (last.lane || item.lane ? gaps[1] : gaps[0]));
+        const at = Math.max(item.want - item.size / 2, floor + gap);
+        if (item.lane) lanes[item.lane].push({ c, y: at });
+        else y[item.id] = at;
+        floor = at + item.size;
+        last = item;
+      });
+    }
+    const tops = Object.values(y).concat(Object.values(lanes).flatMap((list) => list.map((item) => item.y - gaps[1])));
+    const lift = top - Math.min(...tops);
+    Object.keys(y).forEach((id) => { y[id] += lift; });
+    Object.values(lanes).forEach((list) => list.forEach((item) => { item.y += lift; }));
+    return { y, lanes };
+  };
+
+  const HINT = '노드에 마우스를 올리세요. ▶ 는 단계를 재생합니다.';
+  const state = { focus: null, step: 0 };
+  let paint = null;
+  let timer = null;
+  let playBtn = null;
+  let cap = null;
+  let tools = null;
+
+  const active = () => {
+    if (state.focus) return near(state.focus);
+    if (!state.step) return null;
+    const now = T.steps[state.step - 1];
+    return { nodes: new Set(now.nodes), edges: new Set(now.edges) };
+  };
+  const caption = () => {
+    if (!cap) return;
+    cap.textContent = '';
+    const found = state.focus && node(state.focus);
+    if (found) {
+      el('b', { text: found.label }, cap);
+      cap.append([found.sub, found.note].filter(Boolean).map((part) => ` · ${part}`).join('').replace(' ·', ' —'));
+    } else if (state.step) {
+      el('b', { text: `단계 ${state.step}/${T.steps.length}` }, cap);
+      cap.append(` ${T.steps[state.step - 1].title || ''}`);
+    } else {
+      cap.textContent = T.steps.length ? HINT : '노드에 마우스를 올리세요.';
+    }
+  };
+  const refresh = () => {
+    const now = active();
+    root.dataset.step = String(state.step);
+    root.dataset.focus = state.focus || '';
+    root.classList.toggle('has-active', Boolean(now));
+    document.querySelectorAll('[data-node],[data-edge]').forEach((item) => {
+      const on = Boolean(now) && (item.dataset.node ? now.nodes.has(item.dataset.node) : now.edges.has(item.dataset.edge));
+      item.classList.toggle('is-on', on);
+      item.classList.toggle('is-off', Boolean(now) && !on);
+    });
+    caption();
+    if (paint) paint({ focus: state.focus, step: state.step, active: now });
+  };
+  const focus = (id) => {
+    const next = id || null;
+    if (next === state.focus) return;
+    state.focus = next;
+    refresh();
+  };
+  const step = (next) => {
+    const count = T.steps.length + 1;
+    state.step = ((next % count) + count) % count;
+    refresh();
+  };
+  const stop = () => {
+    clearInterval(timer);
+    timer = null;
+    if (playBtn) playBtn.textContent = '▶';
+  };
+  const play = () => {
+    step(1);
+    playBtn.textContent = '■';
+    timer = setInterval(() => (state.step >= T.steps.length ? stop() : step(state.step + 1)), 1700);
+  };
+  const button = (text, label, fn, parent) => {
+    const made = el('button', { class: 'kit-btn', type: 'button', text, title: label, 'aria-label': label }, parent);
+    made.addEventListener('click', fn);
+    return made;
+  };
+  const tab = () => document.querySelectorAll('[data-node]').forEach((item) => {
+    if (item.hasAttribute('tabindex') || item.hasAttribute('data-notab')) return;
+    const found = node(item.dataset.node);
+    item.setAttribute('tabindex', '0');
+    if (found && !item.getAttribute('aria-label')) item.setAttribute('aria-label', [found.label, found.sub].filter(Boolean).join(' — '));
+  });
+  const hit = (target) => {
+    const found = target && target.closest ? target.closest('[data-node]') : null;
+    return found ? found.dataset.node : null;
+  };
+
+  const init = (opts) => {
+    paint = (opts && opts.paint) || null;
+    const bar = document.getElementById('bar');
+    if (T.steps.length) {
+      button('‹', '이전 단계', () => { stop(); step(state.step - 1); }, bar);
+      playBtn = button('▶', '단계 재생', () => (timer ? stop() : play()), bar);
+      button('›', '다음 단계', () => { stop(); step(state.step + 1); }, bar);
+      button('전체', '전체 보기', () => { stop(); step(0); }, bar);
+    }
+    cap = el('span', { class: 'kit-cap', id: 'cap', 'aria-live': 'polite' }, bar);
+    tools = el('span', { class: 'kit-tools' }, bar);
+    tab();
+    document.addEventListener('mouseover', (e) => focus(hit(e.target)));
+    root.addEventListener('mouseleave', () => focus(null));
+    document.addEventListener('focusin', (e) => focus(hit(e.target)));
+    document.addEventListener('focusout', () => focus(null));
+    addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'topo-step') { stop(); step(Number(e.data.step) || 0); }
+    });
+    const params = new URLSearchParams(location.search);
+    state.step = Math.min(Math.max(Number(params.get('step')) || 0, 0), T.steps.length);
+    state.focus = node(params.get('focus')) ? params.get('focus') : null;
+    refresh();
+    root.dataset.nodes = String(new Set([...document.querySelectorAll('[data-node]')].map((item) => item.dataset.node)).size);
+    root.dataset.edges = String(new Set([...document.querySelectorAll('[data-edge]')].map((item) => item.dataset.edge)).size);
+    if (Number(root.dataset.nodes) !== T.nodes.length) warn(`노드 ${T.nodes.length}개 중 ${root.dataset.nodes}개만 그렸다`);
+    if (Number(root.dataset.edges) !== T.edges.length) warn(`화살표 ${T.edges.length}개 중 ${root.dataset.edges}개만 그렸다`);
+    root.dataset.ready = '1';
+  };
+  const tool = (text, label, fn) => button(text, label, fn, tools);
+
+  window.Kit = { el, svg, node, edge, near, must, warn, measure, height, layers, settle, init, tab, tool, focus, step, refresh, state };
+})();
+</script>
+<script>
+(() => {
+  const { svg, node, measure, warn } = Kit;
+  const T = window.TOPO;
+  const canvas = document.getElementById('canvas');
+  Kit.must(LAYOUT.order, 'node', 'LAYOUT.order');
+  Kit.must((LAYOUT.notes || []).map((item) => item.over), 'node', 'LAYOUT.notes 의 over');
+  Kit.must((LAYOUT.notes || []).map((item) => item.after), 'edge', 'LAYOUT.notes 의 after');
+  const FONT = '13.5px "Trebuchet MS", Verdana, Arial, "Apple SD Gothic Neo", sans-serif';
+  const hasIn = new Set(T.edges.map((e) => e.to));
+  const loose = T.nodes.filter((n) => !n.group);
+  const auto = loose.filter((n) => !hasIn.has(n.id)).map((n) => n.id)
+    .concat(T.groups.flatMap((g) => T.nodes.filter((n) => n.group === g.id).map((n) => n.id)))
+    .concat(loose.filter((n) => hasIn.has(n.id)).map((n) => n.id));
+  const ORDER = LAYOUT.order || auto;
+  T.nodes.forEach((n) => { if (!ORDER.includes(n.id)) throw new Error(`LAYOUT.order 에 ${n.id} 가 없다`); });
+  const X0 = 78;
+  const DX = LAYOUT.gap || 134;
+  const TOP = 36;
+  const BOX = [118, 46];
+  const xOf = (id) => X0 + ORDER.indexOf(id) * DX;
+  const stepOf = (id) => T.steps.findIndex((s) => s.edges.includes(id)) + 1;
+  const notes = LAYOUT.notes || [];
+
+  const wrap = (label) => {
+    const fits = (text) => measure(text, FONT) <= BOX[0] - 12;
+    if (fits(label)) return [label];
+    const cuts = [];
+    [...label].forEach((ch, index) => { if (index && (ch === ' ' || '-/_.'.includes(label[index - 1]))) cuts.push(index); });
+    const good = cuts.filter((cut) => fits(label.slice(0, cut).trim()) && fits(label.slice(cut).trim()))
+      .sort((a, b) => Math.abs(a - label.length / 2) - Math.abs(b - label.length / 2));
+    if (good.length) return [label.slice(0, good[0]).trim(), label.slice(good[0]).trim()];
+    warn(`참여자 이름이 길다: ${label}`);
+    return [label];
+  };
+
+  const Y = {};
+  const noteY = [];
+  let y = 128;
+  T.edges.forEach((e) => {
+    if (e.when) y += 26;
+    Y[e.id] = y;
+    notes.filter((item) => item.after === e.id).forEach((item) => { noteY.push([item, y + 20]); y += 42; });
+    if (e.when) y += 14;
+    y += 46;
+  });
+  const BOTTOM = y + 6;
+  const W = X0 * 2 + DX * (ORDER.length - 1);
+  const H = BOTTOM + BOX[1] + 28;
+  canvas.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  T.groups.forEach((group, index) => {
+    const at = ORDER.map((id, i) => (node(id).group === group.id ? i : -1)).filter((i) => i >= 0);
+    const runs = [];
+    at.forEach((i) => { if (runs.length && runs[runs.length - 1][1] === i - 1) runs[runs.length - 1][1] = i; else runs.push([i, i]); });
+    runs.forEach(([first, last]) => {
+      const x = X0 + first * DX - 66;
+      const width = (last - first) * DX + 132;
+      svg('rect', { class: `lane g${(index % 4) + 1}`, x, y: 4, width, height: H - 8 }, document.getElementById('lanes'));
+      const name = [group.label, group.sub].filter(Boolean).join(' · ');
+      svg('text', { class: 'lane-name', x: x + width / 2, y: 23, 'text-anchor': 'middle', text: measure(name, `700 14px ${FONT.split('px ')[1]}`) > width - 12 ? group.label : name }, document.getElementById('lanes'));
+    });
+  });
+
+  const actor = (n, top, extra) => {
+    const g = svg('g', Object.assign({ class: 'actor', 'data-node': n.id, transform: `translate(${xOf(n.id)},${top})` }, extra), document.getElementById('actors'));
+    if (n.role === 'actor') {
+      svg('circle', { class: 'head', cx: 0, cy: 8, r: 8 }, g);
+      svg('path', { class: 'stick', d: 'M0 16V32M-12 22H12M0 32-10 44M0 32 10 44' }, g);
+      svg('circle', { cx: 0, cy: 26, r: 30, fill: 'transparent', stroke: 'none', style: 'fill:transparent;stroke:none' }, g);
+      svg('text', { x: 0, y: 60, 'text-anchor': 'middle', text: n.label }, g);
+      return;
+    }
+    svg('rect', { x: -BOX[0] / 2, y: 0, width: BOX[0], height: BOX[1], rx: 3 }, g);
+    const lines = wrap(n.label);
+    lines.forEach((line, index) => svg('text', { x: 0, y: BOX[1] / 2 + 5 + (index - (lines.length - 1) / 2) * 16, 'text-anchor': 'middle', text: line }, g));
+  };
+  ORDER.forEach((id) => {
+    const n = node(id);
+    svg('line', { class: 'life', x1: xOf(id), y1: TOP + BOX[1], x2: xOf(id), y2: BOTTOM }, document.getElementById('lives'));
+    actor(n, TOP, {});
+    actor(n, BOTTOM, { 'data-notab': '', 'aria-hidden': 'true' });
+  });
+
+  const msgs = document.getElementById('msgs');
+  T.edges.forEach((e, index) => {
+    const at = Y[e.id];
+    const x1 = xOf(e.from);
+    const x2 = xOf(e.to);
+    const g = svg('g', { class: `msg ${e.k}`, 'data-edge': e.id, 'data-step': stepOf(e.id) }, msgs);
+    const self = x1 === x2;
+    const dir = x2 >= x1 ? 1 : -1;
+    if (e.when) {
+      const left = Math.min(x1, x2) - 80;
+      const width = Math.abs(x2 - x1) + (self ? 210 : 138);
+      svg('rect', { class: 'frame', x: left, y: at - 48, width, height: 72 }, g);
+      svg('path', { class: 'frame-tag', d: `M${left},${at - 48}h44v14l-8,8h-36Z` }, g);
+      svg('text', { class: 'frame-word', x: left + 8, y: at - 32, text: 'opt' }, g);
+      svg('text', { class: 'frame-word', x: left + width / 2 + 16, y: at - 32, 'text-anchor': 'middle', text: `[${e.when}]` }, g);
+    }
+    if (self) {
+      svg('path', { class: 'wire', d: `M${x1 + 11},${at}h34v18h-28` }, g);
+      svg('path', { class: 'tip', d: `M${x1 + 7},${at + 18}l10,-5v10Z` }, g);
+      svg('text', { class: 'words', x: x1 + 54, y: at + 13, text: e.label }, g);
+    } else {
+      svg('path', { class: 'wire', d: `M${x1 + dir * 11},${at}H${x2 - dir * (e.k === 'k1' ? 2 : 9)}` }, g);
+      if (e.k === 'k1') svg('path', { class: 'open', d: `M${x2 - dir * 11},${at - 6}L${x2 - dir},${at}L${x2 - dir * 11},${at + 6}` }, g);
+      else if (e.k === 'k4') svg('path', { class: 'open', d: `M${x2 - dir * 13},${at - 5}l10,10m0,-10l-10,10` }, g);
+      else svg('path', { class: 'tip', d: `M${x2 - dir},${at}l${-dir * 10},-5v10Z` }, g);
+      svg('text', { class: 'words', x: (x1 + x2) / 2, y: at - 8, 'text-anchor': 'middle', text: e.label }, g);
+      if (measure(e.label, FONT) > Math.abs(x2 - x1) - 26) warn(`${e.id} 의 글이 생명선 사이보다 길다. LAYOUT.gap 을 키운다`);
+    }
+    svg('circle', { class: 'num', cx: x1, cy: at, r: 10 }, g);
+    svg('text', { class: 'num-text', x: x1, y: at + 4, 'text-anchor': 'middle', text: index + 1 }, g);
+  });
+
+  const noteEls = noteY.map(([item, top]) => {
+    const g = svg('g', { class: 'note', 'data-after': stepOf(item.after) }, msgs);
+    const text = svg('text', { x: xOf(item.over), y: top + 20, 'text-anchor': 'middle', text: item.text }, g);
+    const width = measure(item.text, `12.5px ${FONT.split('px ')[1]}`) + 22;
+    g.insertBefore(svg('rect', { x: xOf(item.over) - width / 2, y: top, width, height: 30 }), text);
+    return g;
+  });
+
+  const paint = ({ focus, step }) => {
+    msgs.querySelectorAll('.msg').forEach((item) => {
+      const at = Number(item.dataset.step);
+      item.classList.toggle('past', !focus && step > 0 && at > 0 && at < step);
+      item.classList.toggle('future', !focus && step > 0 && at > step);
+    });
+    noteEls.forEach((item) => { item.style.opacity = !focus && step > 0 && Number(item.dataset.after) > step ? 0 : 1; });
+  };
+  Kit.height(H * Math.min(1, 1080 / W) + 62);
+  Kit.init({ paint });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+name = "live"
+version = "1"
+description = "A small pack for the live tests that start a real session"

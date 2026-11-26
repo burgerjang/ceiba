@@ -1,0 +1,15 @@
+{
+  "session_id": "01a1f9c7-ff2a-78e0-a0ca-34e1e8a71823",
+  "turn_id": "01a1f9c8-084e-7353-a11e-a16d5cb1b359",
+  "transcript_path": "/home/user/.codex/sessions/rollout.jsonl",
+  "cwd": "/home/user/work/app",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6.2-astra",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "ls /nonexistent-probe-zzz"
+  },
+  "tool_response": "ls: /nonexistent-probe-zzz: No such file or directory\n",
+  "tool_use_id": "exec-f6d9a4a1-2ac4-4b71-baca-07d462514fd9"
+}

@@ -1,0 +1,3 @@
+name = "infra"
+version = "1"
+description = "An example pack: guards that refuse destructive Terraform, Kubernetes and Helm commands"

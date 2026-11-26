@@ -1,0 +1,29 @@
+[[guard]]
+name = "no-token-print"
+tool = "read"
+path_glob = [".env.local", ".env.*.local", ".env.prod*", ".env.dev*", ".env.stag*", ".env.test", ".env.qa", ".env.uat", ".npmrc", ".pypirc", ".netrc", ".git-credentials", "**/.docker/config.json", "**/secrets/**"]
+reason = "This file can hold passwords, keys or tokens, and their values must not show in the session. Tell the user which file holds the value, and let the user open it."
+
+[[guard]]
+name = "no-token-print"
+tool = "shell"
+program = ["cat", "head", "tail", "tac", "less", "more", "bat", "nl", "sed", "awk", "grep", "egrep", "fgrep", "rg", "ag", "strings", "xxd", "od", "hexdump", "base64", "cut", "sort", "uniq", "jq", "yq", "diff"]
+args_glob = [".env.local", ".env.*.local", ".env.prod*", ".env.dev*", ".env.stag*", ".env.test", ".env.qa", ".env.uat", ".npmrc", ".pypirc", ".netrc", ".git-credentials", "**/.docker/config.json", "**/secrets/**"]
+reason = "This file can hold passwords, keys or tokens, and their values must not show in the session. Tell the user which file holds the value, and let the user open it."
+
+[[guard]]
+name = "no-token-print"
+tool = "shell"
+program = ["grep", "egrep", "fgrep", "rg", "ag", "ack"]
+regex = '''(?i)(password|passwd|api[_-]?(key|token)|secret[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?key|auth[_-]?token)'''
+flags_none = ["-l|--files-with-matches", "-L|--files-without-match", "-c|--count", "-q|--quiet|--silent"]
+reason = "This search shows the lines that can hold passwords, keys or tokens. List only the file names with `-l` or count the lines with `-c`, and let the user open the files."
+
+[[guard]]
+name = "no-token-print"
+tool = "shell"
+program = "git"
+subcommand = "grep"
+regex = '''(?i)(password|passwd|api[_-]?(key|token)|secret[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?key|auth[_-]?token)'''
+flags_none = ["-l|--files-with-matches|--name-only", "-L|--files-without-match", "-c|--count", "-q|--quiet"]
+reason = "This search shows the lines that can hold passwords, keys or tokens. List only the file names with `-l` or count the lines with `-c`, and let the user open the files."

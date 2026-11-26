@@ -1,0 +1,6 @@
+name = "edit-check"
+
+[[stage]]
+name = "verify"
+required = true
+evidence = [{ kind = "command", group = "test", result = "passed", after = "last-edit" }]

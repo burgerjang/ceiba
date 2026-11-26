@@ -1,0 +1,11 @@
+{
+  "session_id": "01a1f9c7-ff2a-78e0-a0ca-34e1e8a71823",
+  "turn_id": "01a1f9c8-084e-7353-a11e-a16d5cb1b359",
+  "transcript_path": "/home/user/.codex/sessions/rollout.jsonl",
+  "cwd": "/home/user/work/app",
+  "hook_event_name": "Stop",
+  "model": "gpt-6.2-astra",
+  "permission_mode": "bypassPermissions",
+  "stop_hook_active": false,
+  "last_assistant_message": "The command printed hello-probe."
+}

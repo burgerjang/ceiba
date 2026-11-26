@@ -1,0 +1,11 @@
+name = "pr-followup"
+
+[[stage]]
+name = "verify"
+required = true
+evidence = [{ kind = "command", group = "test", result = "passed", after = "last-edit" }]
+
+[[stage]]
+name = "checks"
+required = true
+evidence = [{ kind = "command", group = "checks", result = "passed", after = "last-edit" }]

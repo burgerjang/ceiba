@@ -1,0 +1,19 @@
+{
+  "session_id": "0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10",
+  "transcript_path": "/home/user/.claude/projects/-home-user-work-app/0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10.jsonl",
+  "cwd": "/home/user/work/app",
+  "prompt_id": "ebd1653e-83bf-460f-b43e-69b133f5956e",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Print a probe word",
+    "prompt": "Find the file.",
+    "subagent_type": "general-purpose",
+    "run_in_background": false
+  },
+  "tool_use_id": "toolu_01KzP1Vecc54hpjYmmSEH1r9"
+}

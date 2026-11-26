@@ -1,0 +1,2 @@
+{"type":"user","isSidechain":false,"timestamp":"2026-11-23T23:40:00.000Z","message":{"role":"user","content":"Run the tests and fix the failure."}}
+{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","isSidechain":false,"timestamp":"2026-11-23T23:46:29.008Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"You've hit your 5-hour limit · resets 1:10pm (Asia/Seoul)"}]}}

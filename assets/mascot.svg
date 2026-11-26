@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="mascot-title mascot-desc">
+  <title id="mascot-title">Ceiba mascot</title>
+  <desc id="mascot-desc">A friendly ceiba tree with a wide crown, a thick trunk with buttress roots, three status lights in the crown and a small terminal at its foot.</desc>
+  <ellipse cx="256" cy="456" rx="168" ry="18" fill="#1c2530" opacity="0.12"/>
+  <path d="M218 236 C212 300 196 348 190 390 C180 420 152 440 126 452 L386 452 C360 440 332 420 322 390 C316 348 300 300 294 236 Z" fill="#d6c2a4" stroke="#7d6a50" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M230 452 C234 424 239 406 244 392" fill="none" stroke="#a8946f" stroke-width="5" stroke-linecap="round"/>
+  <path d="M282 452 C278 424 273 406 268 392" fill="none" stroke="#a8946f" stroke-width="5" stroke-linecap="round"/>
+  <path d="M203 300 l-17 6 l17 9 Z" fill="#b39d79" stroke="#7d6a50" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M309 300 l17 6 l-17 9 Z" fill="#b39d79" stroke="#7d6a50" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M193 366 l-16 7 l17 8 Z" fill="#b39d79" stroke="#7d6a50" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M319 366 l16 7 l-17 8 Z" fill="#b39d79" stroke="#7d6a50" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M86 214 C58 170 96 118 146 124 C158 76 222 54 262 82 C300 48 374 72 380 124 C430 120 458 172 428 214 C442 246 400 264 372 250 C340 272 300 264 286 248 C268 266 240 266 226 248 C206 266 170 270 142 250 C110 264 74 246 86 214 Z" fill="#6cc08a" stroke="#2f7a4f" stroke-width="7" stroke-linejoin="round"/>
+  <ellipse cx="172" cy="134" rx="40" ry="20" transform="rotate(-18 172 134)" fill="#9adcae"/>
+  <ellipse cx="286" cy="100" rx="46" ry="20" transform="rotate(8 286 100)" fill="#9adcae"/>
+  <ellipse cx="384" cy="156" rx="28" ry="14" transform="rotate(24 384 156)" fill="#9adcae"/>
+  <path d="M118 232 C150 246 178 248 204 236 M246 240 C262 248 276 246 290 236 M318 240 C344 250 372 244 398 230" fill="none" stroke="#4fa36f" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="150" cy="198" r="14" fill="#f1cb76" stroke="#2f7a4f" stroke-width="5"/>
+  <circle cx="256" cy="212" r="14" fill="#8fb4ff" stroke="#2f7a4f" stroke-width="5"/>
+  <circle cx="362" cy="198" r="14" fill="#f39191" stroke="#2f7a4f" stroke-width="5"/>
+  <circle cx="145" cy="193" r="4" fill="#ffffff" opacity="0.8"/>
+  <circle cx="251" cy="207" r="4" fill="#ffffff" opacity="0.8"/>
+  <circle cx="357" cy="193" r="4" fill="#ffffff" opacity="0.8"/>
+  <circle cx="236" cy="322" r="10" fill="#1c2530"/>
+  <circle cx="276" cy="322" r="10" fill="#1c2530"/>
+  <circle cx="232" cy="318" r="3.5" fill="#ffffff"/>
+  <circle cx="272" cy="318" r="3.5" fill="#ffffff"/>
+  <path d="M240 344 Q256 360 272 344" fill="none" stroke="#1c2530" stroke-width="5.5" stroke-linecap="round"/>
+  <ellipse cx="218" cy="342" rx="10" ry="6.5" fill="#f39191" opacity="0.6"/>
+  <ellipse cx="294" cy="342" rx="10" ry="6.5" fill="#f39191" opacity="0.6"/>
+  <g transform="rotate(-7 372 424)">
+    <rect x="326" y="394" width="92" height="60" rx="11" fill="#171a21" stroke="#3a4558" stroke-width="5"/>
+    <path d="M344 412 L360 424 L344 436" fill="none" stroke="#8fd3a0" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M368 438 L392 438" fill="none" stroke="#8fd3a0" stroke-width="6.5" stroke-linecap="round"/>
+  </g>
+</svg>

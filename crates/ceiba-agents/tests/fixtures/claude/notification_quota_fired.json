@@ -1,0 +1,8 @@
+{
+  "session_id": "0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10",
+  "transcript_path": "/home/user/.claude/projects/-home-user-work-app/0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10.jsonl",
+  "cwd": "/home/user/work/app",
+  "hook_event_name": "Notification",
+  "message": "Usage limit available — Claude is continuing your task",
+  "notification_type": "quota_auto_resume_fired"
+}

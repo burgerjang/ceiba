@@ -1,0 +1,9 @@
+{
+  "session_id": "0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10",
+  "transcript_path": "/home/user/.claude/projects/-home-user-work-app/0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10.jsonl",
+  "cwd": "/home/user/work/app",
+  "permission_mode": "default",
+  "hook_event_name": "StopFailure",
+  "error": "rate_limit",
+  "last_assistant_message": "You've hit your 5-hour limit · resets 1:10pm (Asia/Seoul)"
+}

@@ -1,0 +1,92 @@
+Ceiba
+Copyright (c) 2026 Ceiba authors
+
+Ceiba is distributed under the MIT License. See LICENSE.
+
+================================================================================
+MindPlayer
+================================================================================
+
+Parts of Ceiba come from MindPlayer, which is distributed under the MIT License.
+
+Commit:  b05d378dcffdcb9db8de0b133dbefca8dc6ffaf1
+
+The files below were ported from that commit and then changed: support for every
+CLI other than Claude Code and Codex was removed, names and paths were changed
+from MindPlayer to Ceiba, and comments were shortened.
+
+  Ceiba file                           MindPlayer source file
+  -----------------------------------  ---------------------------------------
+  crates/ceiba-core/src/session.rs     crates/mindplayer-core/src/session.rs
+  crates/ceiba-core/src/private.rs     crates/mindplayer-core/src/private.rs
+  crates/ceiba-core/src/prompts.rs     crates/mindplayer-core/src/prompts.rs
+  crates/ceiba-core/src/state.rs       crates/mindplayer-core/src/state.rs
+  crates/ceiba-core/src/tokens.rs      crates/mindplayer-core/src/tokens.rs
+  crates/ceiba-core/src/lib.rs         crates/mindplayer-core/src/lib.rs
+  crates/ceiba/src/term/pty.rs         crates/mindplayer-tui/src/pty.rs
+  crates/ceiba/src/term/screen_status.rs crates/mindplayer-tui/src/pty.rs
+  crates/ceiba/src/term/view.rs        crates/mindplayer-tui/src/terminal_view.rs
+  crates/ceiba/src/term/render_writer.rs crates/mindplayer-tui/src/render_writer.rs
+  vendor/vt100/                        crates/vt100-mp/ (copied without change)
+  crates/ceiba-core/src/discovery.rs   crates/mindplayer-core/src/discovery.rs
+  crates/ceiba-core/src/catalog.rs     crates/mindplayer-core/src/catalog.rs
+  crates/ceiba-core/src/accounts.rs    crates/mindplayer-core/src/accounts.rs
+  crates/ceiba-agents/src/sessions/    crates/mindplayer-core/src/discovery.rs
+  crates/ceiba-agents/src/claude/discovery.rs  crates/mindplayer-core/src/discovery.rs
+  crates/ceiba-agents/src/codex/discovery.rs  crates/mindplayer-core/src/discovery.rs
+  crates/ceiba-agents/src/launch.rs    crates/mindplayer-core/src/resume.rs, accounts.rs
+  crates/ceiba-agents/src/claude/launch.rs  crates/mindplayer-core/src/resume.rs, accounts.rs
+  crates/ceiba-agents/src/codex/launch.rs  crates/mindplayer-core/src/codex_config.rs, resume.rs
+  crates/ceiba-agents/src/claude/auth.rs  crates/mindplayer-core/src/claude_auth.rs
+  crates/ceiba-agents/src/codex/auth.rs  crates/mindplayer-core/src/limits.rs
+  crates/ceiba-agents/src/limits.rs    crates/mindplayer-core/src/limits.rs
+  crates/ceiba-agents/src/claude/limits.rs  crates/mindplayer-core/src/limits.rs
+  crates/ceiba-agents/src/codex/limits.rs  crates/mindplayer-core/src/limits.rs
+  crates/ceiba-agents/tests/catalog.rs  crates/mindplayer-core/tests/catalog.rs
+  crates/ceiba-agents/tests/scan.rs    crates/mindplayer-core/tests/scan.rs
+  crates/ceiba-agents/tests/account_isolation.rs  crates/mindplayer-core/tests/account_isolation.rs
+  crates/ceiba-agents/tests/long_running.rs  crates/mindplayer-core/tests/long_running.rs
+  crates/ceiba/src/app/keys.rs         crates/mindplayer-tui/src/main.rs (key encoding)
+  .github/workflows/ci.yml             .github/workflows/ci.yml
+
+The unit tests inside these files were ported with them.
+
+The MindPlayer license text follows.
+
+MIT License
+
+Copyright (c) 2026 MindPlayer authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+vt100
+================================================================================
+
+vendor/vt100 is a patched fork of the vt100 crate, version 0.15.2.
+
+Source:  https://github.com/doy/vt100-rust
+Author:  Jesse Luehrs
+License: MIT. The full text is in vendor/vt100/LICENSE.
+
+The fork came to Ceiba through MindPlayer (crates/vt100-mp) without change.
+Patch: lines that scroll out of a top-anchored scroll region go to the
+scrollback, a resize rewraps streamed lines and keeps rows that the application
+painted at fixed addresses, and a synchronized update (mode 2026) is held until
+its end marker or a timeout.

@@ -1,0 +1,20 @@
+[package]
+name = "ceiba-agents"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Everything in Ceiba that differs between Claude Code and Codex."
+
+[dependencies]
+libc = "0.2"
+anyhow.workspace = true
+chrono.workspace = true
+unicode-normalization = "0.1.25"
+walkdir = "2.5"
+ceiba-core = { path = "../ceiba-core" }
+ceiba-rules = { path = "../ceiba-rules" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

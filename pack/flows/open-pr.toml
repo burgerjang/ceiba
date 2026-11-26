@@ -1,0 +1,14 @@
+name = "open-pr"
+
+[[stage]]
+name = "verify"
+required = true
+evidence = [{ kind = "command", group = "test", result = "passed", after = "last-edit" }]
+
+[[stage]]
+name = "pr"
+evidence = [{ kind = "command", group = "pr" }]
+
+[[stage]]
+name = "browser"
+evidence = [{ kind = "command", group = "browser", result = "passed" }]

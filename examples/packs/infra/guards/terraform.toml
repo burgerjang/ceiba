@@ -1,0 +1,35 @@
+[[guard]]
+name = "no-terraform-destroy"
+tool = "shell"
+program = ["terraform", "tofu", "terragrunt"]
+subcommand = "destroy"
+reason = "A destroy deletes real infrastructure. Show the plan with `terraform plan -destroy` and ask the user to run the command."
+
+[[guard]]
+name = "no-terraform-destroy"
+tool = "shell"
+program = ["terraform", "tofu", "terragrunt"]
+subcommand = "apply"
+flags_any = ["-destroy", "--destroy"]
+reason = "An apply with `-destroy` deletes real infrastructure. Show the plan with `terraform plan -destroy` and ask the user to run the command."
+
+[[guard]]
+name = "no-terraform-auto-approve"
+tool = "shell"
+program = ["terraform", "tofu", "terragrunt"]
+subcommand = "apply"
+flags_any = ["-auto-approve", "--auto-approve"]
+reason = "An apply without review changes real infrastructure. Run `terraform plan`, show the plan, and ask the user to apply it."
+
+[[guard]]
+name = "no-terraform-state-edit"
+tool = "shell"
+program = ["terraform", "tofu", "terragrunt"]
+subcommand = ["taint", "untaint", "import"]
+reason = "This changes the state file of real infrastructure. Ask the user to run the command."
+
+[[guard]]
+name = "no-terraform-state-edit"
+tool = "shell"
+regex = '\b(terraform|tofu|terragrunt)\b.*\bstate\s+(rm|mv|push|replace-provider)\b'
+reason = "This changes the state file of real infrastructure. Use `terraform state list` or `terraform state show` to look, and ask the user to make the change."

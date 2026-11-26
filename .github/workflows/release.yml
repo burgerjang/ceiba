@@ -1,0 +1,80 @@
+name: Release
+
+# Every push to main: run the gate, compute the next version from the commits (RELEASE.md), then tag and publish the binaries.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: gate (version rules · fmt · clippy · test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: version rules
+        run: python3 -B .github/test-next-version.py
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --all
+        env:
+          CEIBA_HOME: ${{ runner.temp }}/ceiba-ci-home
+
+  version:
+    name: compute version
+    needs: gate
+    runs-on: ubuntu-latest
+    outputs:
+      bump: ${{ steps.calc.outputs.bump }}
+      version: ${{ steps.calc.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: calc
+        name: bump from RELEASE.md and the commits
+        run: |
+          set -euo pipefail
+          LAST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+          if [ -z "$LAST_TAG" ]; then
+            CURRENT="$(grep -m1 '^version = ' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
+            git log --format=%B%x00 | python3 -B .github/next-version.py RELEASE.md "$CURRENT"
+          else
+            git log "$LAST_TAG..HEAD" --format=%B%x00 | python3 -B .github/next-version.py RELEASE.md "${LAST_TAG#v}"
+          fi
+
+  tag:
+    name: tag
+    needs: version
+    if: needs.version.outputs.bump != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: push the tag
+        run: |
+          set -euo pipefail
+          V="v${{ needs.version.outputs.version }}"
+          if git rev-parse "$V" >/dev/null 2>&1; then
+            echo "tag $V is there already"; exit 0
+          fi
+          git tag "$V"
+          git push origin "$V"
+
+  binaries:
+    needs: [version, tag]
+    if: needs.version.outputs.bump != 'none'
+    uses: ./.github/workflows/binaries.yml
+    with:
+      version: ${{ needs.version.outputs.version }}

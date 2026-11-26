@@ -1,0 +1,15 @@
+{
+  "session_id": "0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10",
+  "transcript_path": "/home/user/.claude/projects/-home-user-work-app/0e5a3f0c-7d59-4b1e-9d53-3f6e2a1c9b10.jsonl",
+  "cwd": "/home/user/work/app",
+  "prompt_id": "3e03ee8c-5522-43b0-96b6-52e9842752ec",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "The command printed hello-probe.",
+  "background_tasks": [],
+  "session_crons": []
+}

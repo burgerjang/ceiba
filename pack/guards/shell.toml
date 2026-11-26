@@ -1,0 +1,11 @@
+[[guard]]
+name = "unjudged-shell"
+tool = "shell"
+unjudged = true
+reason = "Ceiba cannot tell which program this command runs. Write the program name in the command, and run a script from a file."
+
+[[guard]]
+name = "unjudged-shell"
+tool = "shell"
+program = "eval"
+reason = "Ceiba does not judge text that `eval` runs. Run the command without `eval`."

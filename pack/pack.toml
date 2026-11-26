@@ -1,0 +1,4 @@
+name = "ceiba"
+version = "0.0.1"
+description = "The rules every Ceiba session starts with"
+fallback_flow = "edit-check"

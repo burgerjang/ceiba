@@ -1,0 +1,16 @@
+name = "design"
+
+[[stage]]
+name = "shape"
+evidence = [{ kind = "edit", path_glob = ["docs/**", "*.md", "*.mdx", "*.rst", "*.adoc"] }]
+
+[[stage]]
+name = "figure"
+required = true
+evidence = [{ kind = "edit", path_glob = ["docs/**/*.html"], after = "flow-start" }]
+
+[[stage]]
+name = "agreed"
+required = true
+hold_code = true
+evidence = [{ kind = "prompt", after = "flow-start", after_stage = "figure" }]

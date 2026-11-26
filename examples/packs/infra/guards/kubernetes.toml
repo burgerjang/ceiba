@@ -1,0 +1,19 @@
+[[guard]]
+name = "no-kubectl-delete"
+tool = "shell"
+program = "kubectl"
+subcommand = ["delete", "drain", "replace"]
+reason = "This removes or replaces live cluster resources. Use `kubectl get` or `kubectl diff` to look, and ask the user to run the command."
+
+[[guard]]
+name = "no-kubectl-scale-to-zero"
+tool = "shell"
+regex = '\bkubectl\b.*\bscale\b.*--replicas(=|\s+)0\b'
+reason = "Scaling to zero stops the workload. Ask the user to run the command."
+
+[[guard]]
+name = "no-helm-change"
+tool = "shell"
+program = "helm"
+subcommand = ["install", "upgrade", "uninstall", "delete", "rollback"]
+reason = "This changes a live release. Render it with `helm template` or `helm diff`, and ask the user to run the command."
