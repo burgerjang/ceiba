@@ -1563,7 +1563,7 @@ pub fn repeated(home: &Path, since: Option<chrono::DateTime<chrono::Utc>>) -> Ve
             }),
         }
     }
-    rows.sort_by(|a, b| b.times.cmp(&a.times));
+    rows.sort_by_key(|row| std::cmp::Reverse(row.times));
     rows
 }
 
