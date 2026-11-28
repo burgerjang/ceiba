@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyEventKind, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
+    Event, KeyEventKind, KeyboardEnhancementFlags, MouseEventKind, PopKeyboardEnhancementFlags,
     PushKeyboardEnhancementFlags,
 };
 use crossterm::execute;
@@ -70,13 +70,23 @@ pub fn draw(app: &App, frame: &mut Frame) {
     match app.mode {
         _ if welcome => {}
         Mode::List => {
-            let folder = show_folder(app.folder.as_deref());
+            let folder = match (&app.folder, &app.started_in) {
+                (Some(folder), _) => format!("workspace {}", show_folder(Some(folder))),
+                (None, Some(started)) => {
+                    format!("all workspaces · started in {}", show_folder(Some(started)))
+                }
+                (None, None) => show_folder(None),
+            };
             let note = if app.scanning && app.sessions.is_empty() {
                 "reading sessions…"
             } else {
                 ""
             };
             let tabs = app.tabs();
+            let labels = app
+                .folder
+                .is_none()
+                .then(|| super::ui::workspace_labels(&app.listing, app.started_in.as_deref()));
             let view = ListView {
                 listing: &app.listing,
                 selected: app.selected,
@@ -88,6 +98,7 @@ pub fn draw(app: &App, frame: &mut Frame) {
                 notice: app.notice.as_deref().filter(|_| app.dialog.is_none()),
                 tabs: &tabs,
                 look: app.look(),
+                workspaces: labels.as_ref(),
             };
             frame.render_widget(&view, area);
         }
@@ -276,6 +287,20 @@ fn run_loop(terminal: &mut Terminal<CrosstermBackend<FrameSink>>, app: &mut App)
                 }
                 Event::Paste(text) => app.paste(&text),
                 Event::Mouse(event) => {
+                    if let Some(file) = trace
+                        .as_ref()
+                        .filter(|_| event.kind != MouseEventKind::Moved)
+                    {
+                        let line = format!(
+                            "mouse {:?} {},{} {:?} -> {}\n",
+                            event.kind,
+                            event.column,
+                            event.row,
+                            event.modifiers,
+                            app.mouse_route(event)
+                        );
+                        let _ = std::io::Write::write_all(&mut &*file, line.as_bytes());
+                    }
                     if let Some(text) = app.mouse(event) {
                         render_writer::drain_global();
                         super::mouse::copy_to_clipboard(&text);
@@ -312,6 +337,7 @@ fn run_loop(terminal: &mut Terminal<CrosstermBackend<FrameSink>>, app: &mut App)
             dirty = true;
         }
         dirty |= app.poll_pulls();
+        dirty |= app.poll_folders();
         if last_status.elapsed() >= STATUS_EVERY {
             last_status = Instant::now();
             dirty |= app.refresh_status() | app.reap();

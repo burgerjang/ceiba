@@ -1,4 +1,4 @@
-//! `ceiba` with no arguments: shows the first screen on the first start, then opens the list.
+//! `ceiba` with no arguments: shows the first screen on the first start, then opens the list of every workspace.
 
 use std::process::ExitCode;
 
@@ -21,9 +21,9 @@ pub fn run() -> ExitCode {
     };
     let cwd = std::env::current_dir().unwrap_or_default();
     let all = std::env::args().any(|arg| arg == "--all");
-    let folder = if all { None } else { start_folder(&cwd) };
     let sources = DiskSources::new(home.clone(), binary, Vec::new());
-    let mut app = App::new(home.clone(), folder, Box::new(sources), State::load());
+    let mut app = App::new(home.clone(), None, Box::new(sources), State::load());
+    app.started_in = if all { None } else { start_folder(&cwd) };
     if first_run {
         app.welcome();
         let _ = ceiba_core::private::create_dir_private(&home);

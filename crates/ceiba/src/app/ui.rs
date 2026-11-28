@@ -1,5 +1,8 @@
 //! Draws the list screen and the frame of every pane as the prototype draws them; the CLI draws the inside of a pane.
 
+use std::collections::HashMap;
+use std::path::Path;
+
 use ceiba_core::{Agent, ModelInUse};
 use ceiba_rules::flow::Proof;
 use chrono::{DateTime, Local, TimeZone, Utc};
@@ -235,6 +238,8 @@ pub fn reset_day(at: Option<i64>, label: &str) -> String {
 pub struct Columns {
     pub title: u16,
     pub title_w: usize,
+    pub workspace: u16,
+    pub workspace_w: usize,
     pub stage: u16,
     pub stage_w: usize,
     pub account: u16,
@@ -252,30 +257,36 @@ const TITLE_X: u16 = 13;
 /// The cells of LAST and the refusal count after it.
 const LAST_CELLS: usize = 9;
 
-/// The columns of the list for a screen width: TOKENS goes first, then ACCOUNT, then STAGE.
-pub fn columns(width: u16) -> Columns {
+/// The columns of the list for a screen width: TOKENS goes first, then ACCOUNT, then STAGE; WORKSPACE shows when `workspace` is set and the screen is wide enough.
+pub fn columns(width: u16, workspace: bool) -> Columns {
     let w = width as usize;
+    let workspace_w = if workspace && w >= 100 { 12 } else { 0 };
     let tokens_w = if w >= 110 { 13 } else { 0 };
     let account_w = match w {
         130.. => 16,
         95..=129 => 10,
         _ => 0,
     };
-    let stage_w = match w {
+    let stage_w: usize = match w {
         120.. => 26,
         80..=119 => 20,
         _ => 0,
     };
+    let stage_w = stage_w.saturating_sub(if workspace_w > 0 { 6 } else { 0 });
     let state_w = if w >= 90 { 23 } else { 18 };
-    let fixed = TITLE_X as usize + 1 + stage_w + account_w + state_w + tokens_w + LAST_CELLS;
+    let fixed =
+        TITLE_X as usize + 1 + workspace_w + stage_w + account_w + state_w + tokens_w + LAST_CELLS;
     let title_w = w.saturating_sub(fixed).max(10);
-    let stage = TITLE_X + title_w as u16 + 1;
+    let workspace_x = TITLE_X + title_w as u16 + 1;
+    let stage = workspace_x + workspace_w as u16;
     let account = stage + stage_w as u16;
     let state = account + account_w as u16;
     let tokens = state + state_w as u16;
     Columns {
         title: TITLE_X,
         title_w,
+        workspace: workspace_x,
+        workspace_w,
         stage,
         stage_w,
         account,
@@ -301,6 +312,50 @@ pub struct ListView<'a> {
     /// The open panes in the navigator's order; an open row takes its words from its tab.
     pub tabs: &'a [Tab],
     pub look: Look,
+    /// The WORKSPACE cell of each folder while the list shows every workspace, and whether it lies outside the folder Ceiba started in.
+    pub workspaces: Option<&'a HashMap<String, (String, bool)>>,
+}
+
+/// The WORKSPACE cell of each folder of the listing: the last name of the folder, or the last two names when two folders share the last one. The flag is true for a folder outside `started_in`.
+pub fn workspace_labels(
+    listing: &Listing,
+    started_in: Option<&Path>,
+) -> HashMap<String, (String, bool)> {
+    let mut folders: Vec<&str> = listing
+        .lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Session(row) if !row.cwd.is_empty() => Some(row.cwd.as_str()),
+            _ => None,
+        })
+        .collect();
+    folders.sort_unstable();
+    folders.dedup();
+    let last = |folder: &str, names: usize| -> String {
+        let parts: Vec<&str> = folder
+            .rsplit('/')
+            .filter(|part| !part.is_empty())
+            .take(names)
+            .collect();
+        parts.into_iter().rev().collect::<Vec<_>>().join("/")
+    };
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for folder in &folders {
+        *seen.entry(last(folder, 1)).or_default() += 1;
+    }
+    folders
+        .into_iter()
+        .map(|folder| {
+            let name = last(folder, 1);
+            let label = if seen.get(&name).copied().unwrap_or(0) > 1 {
+                last(folder, 2)
+            } else {
+                name
+            };
+            let outside = started_in.is_some_and(|started| !Path::new(folder).starts_with(started));
+            (folder.to_string(), (label, outside))
+        })
+        .collect()
 }
 
 /// How many screen rows a line takes: an open pane takes two, one more when it has a goal line, and a blank row under it.
@@ -380,7 +435,7 @@ pub const LIST_KEYS: [(&str, &str); 23] = [
     ("f", "new rules"),
     ("g", "go on"),
     ("s", "send prompt"),
-    ("d", "folder"),
+    ("w", "workspace"),
     ("a", "archived"),
     ("o", "screen"),
     ("q", "quit"),
@@ -915,6 +970,19 @@ impl ListView<'_> {
         let title_style = if row.open { strong() } else { plain() };
         let room = (cols.title as usize + cols.title_w).saturating_sub(x as usize);
         c.put(x, y, fit(&row.title, room).trim_end(), title_style);
+        if let Some((label, outside)) = self
+            .workspaces
+            .filter(|_| cols.workspace_w > 0)
+            .and_then(|labels| labels.get(&row.cwd))
+        {
+            let style = if *outside { fg(YELLOW) } else { plain() };
+            c.put(
+                cols.workspace,
+                y,
+                fit(label, cols.workspace_w - 1).trim_end(),
+                style,
+            );
+        }
         if cols.stage_w > 0 {
             let segs = if row.rules_error {
                 vec![seg("rules error", fg(RED))]
@@ -977,7 +1045,7 @@ impl Widget for &ListView<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let w = area.width;
         let h = area.height;
-        let cols = columns(w);
+        let cols = columns(w, self.workspaces.is_some());
         let usage_rows = usage_height(self.usage.len());
         let usage_y = h.saturating_sub(2 + usage_rows);
         let body = usage_y.saturating_sub(3);
@@ -987,6 +1055,9 @@ impl Widget for &ListView<'_> {
             c.put(3, 2, "#", fg(DIM));
             c.put(5, 2, "CLI", fg(DIM));
             c.put(cols.title, 2, "TITLE", fg(DIM));
+            if cols.workspace_w > 0 {
+                c.put(cols.workspace, 2, "WORKSPACE", fg(DIM));
+            }
             if cols.stage_w > 0 {
                 c.put(cols.stage, 2, "STAGE", fg(DIM));
             }
@@ -2101,6 +2172,7 @@ mod tests {
             notice: Some("Archived 1 session"),
             tabs: &[],
             look: Look::still(now()),
+            workspaces: None,
         };
         let wide = draw(130, &view);
         let head = format!(" ceiba  {VERSION} ~/src/shop    6 active of 62 ");
@@ -2184,6 +2256,7 @@ mod tests {
             notice: None,
             tabs: &[],
             look: Look::still(now()),
+            workspaces: None,
         };
         let shown = draw(130, &view);
         let a = shown
@@ -2338,6 +2411,7 @@ mod tests {
             notice: None,
             tabs,
             look,
+            workspaces: None,
         }
     }
 
@@ -2436,7 +2510,7 @@ mod tests {
         assert_eq!(rail(8), ("▌".to_string(), GREEN));
         assert_eq!(rail(10), ("▌".to_string(), YELLOW));
         assert_eq!(rail(6).0, " ", "the gap has no rail");
-        let account = columns(112).account;
+        let account = columns(112, false).account;
         assert_eq!(buf[(account, 4)].fg, RED, "the blocked account is red");
         assert_eq!(
             buf[(account, 7)].fg,
@@ -2826,6 +2900,7 @@ mod tests {
             notice: None,
             tabs: &[],
             look: Look::still(now()),
+            workspaces: None,
         };
         let area = Rect::new(0, 0, 120, 10);
         let mut buf = Buffer::empty(area);
@@ -2919,6 +2994,7 @@ mod tests {
             notice: None,
             tabs: &[],
             look: Look::still(now()),
+            workspaces: None,
         };
         let shown = draw(130, &view);
         let column = |word: &str| -> Vec<usize> {

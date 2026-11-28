@@ -613,7 +613,7 @@ fn the_list_takes_its_keys() {
         .notice
         .as_deref()
         .is_some_and(|n| n.contains("does not exist")));
-    assert!(matches!(app.dialog, Some(Dialog::Folder(_))));
+    assert!(matches!(app.dialog, Some(Dialog::Workspaces { .. })));
     for _ in 0.."/no/such/folder".len() {
         press(app, KeyCode::Backspace);
     }
@@ -2352,12 +2352,12 @@ fn the_gate_of_a_codex_session_says_no_live_run_checked_it() {
 fn the_first_screen_opens_the_folder_the_user_chooses() {
     let mut f = fixture();
     let app = &mut f.app;
-    app.folder = Some(PathBuf::from("/w/start"));
+    app.started_in = Some(PathBuf::from("/w/start"));
     app.welcome();
     let shown = screen(app);
     assert!(
-        shown.contains("▸ /w/start")
-            && shown.contains("everything")
+        shown.contains("▸ everything")
+            && shown.contains("/w/start")
             && shown.contains("Found on this machine"),
         "{shown}"
     );
@@ -2370,7 +2370,13 @@ fn the_first_screen_opens_the_folder_the_user_chooses() {
     app.welcome();
     press(app, KeyCode::Down);
     press(app, KeyCode::Enter);
-    assert_eq!(app.folder, None);
+    assert_eq!(app.folder, Some(PathBuf::from("/w/start")));
+    app.welcome();
+    press(app, KeyCode::Enter);
+    assert_eq!(
+        app.folder, None,
+        "enter on the first row shows every workspace"
+    );
 }
 
 #[test]
@@ -3713,4 +3719,115 @@ fn the_cursor_stays_on_a_pane_without_a_session_when_an_earlier_pane_closes() {
     assert_eq!(title(app), "bravo");
     app.close_pane(0);
     assert_eq!(title(app), "bravo", "the cursor follows its pane");
+}
+
+/// Sessions of the fixture moved to three workspaces: `a` and `b` under the folder Ceiba started in, `c` in another one.
+fn in_workspaces(app: &mut App) -> (PathBuf, PathBuf) {
+    let started = PathBuf::from("/w/shop");
+    let other = PathBuf::from("/w/infra");
+    for session in &mut app.sessions {
+        session.cwd = match session.id.as_str() {
+            "a" => started.clone(),
+            "b" => started.join("api"),
+            _ => other.clone(),
+        };
+    }
+    app.started_in = Some(started.clone());
+    app.relist();
+    (started, other)
+}
+
+#[test]
+fn the_list_shows_every_workspace_and_marks_the_workspace_of_each_session() {
+    let mut f = fixture();
+    let app = &mut f.app;
+    let (_, other) = in_workspaces(app);
+    let shown = screen(app);
+    assert!(
+        shown.contains("all workspaces · started in /w/shop") && shown.contains("WORKSPACE"),
+        "{shown}"
+    );
+    for (title, workspace) in [
+        ("Title a", "shop"),
+        ("Title b", "api"),
+        ("Title c", "infra"),
+    ] {
+        let line = shown
+            .lines()
+            .find(|line| line.contains(title))
+            .unwrap_or_else(|| panic!("{title} is not on the list\n{shown}"));
+        assert!(line.contains(workspace), "{line}");
+    }
+    let labels = super::ui::workspace_labels(&app.listing, app.started_in.as_deref());
+    assert_eq!(
+        labels.get(&other.to_string_lossy().into_owned()),
+        Some(&("infra".to_string(), true)),
+        "a workspace outside the start folder is marked"
+    );
+    assert_eq!(labels.get("/w/shop/api").map(|label| label.1), Some(false));
+}
+
+#[test]
+fn w_shows_one_workspace_enter_opens_its_session_and_esc_shows_every_workspace_again() {
+    let mut f = fixture();
+    let app = &mut f.app;
+    let (started, other) = in_workspaces(app);
+    press(app, KeyCode::Char('w'));
+    let rows = app.workspace_rows("");
+    let names: Vec<(Option<PathBuf>, usize)> = rows
+        .iter()
+        .map(|row| (row.folder.clone(), row.active))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (None, 3),
+            (Some(started.clone()), 2),
+            (Some(started.join("api")), 1),
+            (Some(other.clone()), 1),
+        ],
+        "every workspace first, then the workspaces with the most active sessions under them"
+    );
+    let shown = screen(app);
+    assert!(
+        shown.contains("every workspace") && shown.contains("started here"),
+        "{shown}"
+    );
+    for c in "infra".chars() {
+        press(app, KeyCode::Char(c));
+    }
+    assert_eq!(app.workspace_rows("infra").len(), 1);
+    press(app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.folder, Some(other.clone()));
+    let shown = screen(app);
+    assert!(
+        shown.contains("workspace /w/infra")
+            && shown.contains("Title c")
+            && !shown.contains("Title a")
+            && !shown.contains("WORKSPACE"),
+        "{shown}"
+    );
+    press(app, KeyCode::Char('n'));
+    assert!(
+        matches!(&app.dialog, Some(Dialog::New(form)) if form.folder() == other),
+        "a new session starts in the workspace shown"
+    );
+    press(app, KeyCode::Esc);
+    press(app, KeyCode::Enter);
+    assert_eq!(
+        app.mode,
+        Mode::Session,
+        "enter opens the session of the workspace"
+    );
+    ctrl(app, 'x');
+    app.mode = Mode::List;
+    press(app, KeyCode::Esc);
+    assert_eq!(app.folder, None, "esc shows every workspace again");
+    assert!(screen(app).contains("Title a"));
+    press(app, KeyCode::Char('d'));
+    assert!(
+        matches!(app.dialog, Some(Dialog::Workspaces { .. })),
+        "d opens the same dialog"
+    );
 }

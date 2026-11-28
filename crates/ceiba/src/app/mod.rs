@@ -297,7 +297,10 @@ pub enum Mode {
 /// The whole screen state.
 pub struct App {
     pub home: PathBuf,
+    /// The workspace the list shows; `None` shows every workspace.
     pub folder: Option<PathBuf>,
+    /// The folder Ceiba started in; the list marks the sessions of other workspaces, and the pull requests come from it.
+    pub started_in: Option<PathBuf>,
     pub sources: Box<dyn Sources>,
     pub state: State,
     pub sessions: Vec<Session>,
@@ -423,6 +426,7 @@ impl App {
         let mut app = App {
             home,
             folder,
+            started_in: None,
             sources,
             state,
             sessions: Vec::new(),
@@ -820,18 +824,80 @@ impl App {
             .collect();
         self.dialog = Some(Dialog::Welcome(Welcome {
             clis,
-            start: self.folder.clone(),
+            start: self.started_in.clone(),
             selected: 0,
         }));
     }
 
-    /// The folders the first screen offers: the start folder, every folder, then the folders of the newest sessions.
+    /// The rows of the workspace dialog that match `text`: every workspace first, then each folder where an active session started, with the active sessions under it, most first; temporary folders go last.
+    pub fn workspace_rows(&self, text: &str) -> Vec<WorkspaceRow> {
+        let protected: HashSet<String> = self
+            .panes
+            .iter()
+            .filter_map(|pane| pane.session_id.clone())
+            .collect();
+        let now = self.now();
+        let active: Vec<&Session> = self
+            .sessions
+            .iter()
+            .filter(|session| !session.is_subagent && !session.cwd.as_os_str().is_empty())
+            .filter(|session| self.state.is_active_session(session, now, &protected))
+            .collect();
+        let mut rows: Vec<WorkspaceRow> = Vec::new();
+        for session in &active {
+            if rows
+                .iter()
+                .any(|row| row.folder.as_ref() == Some(&session.cwd))
+            {
+                continue;
+            }
+            let under: Vec<&&Session> = active
+                .iter()
+                .filter(|other| other.cwd.starts_with(&session.cwd))
+                .collect();
+            rows.push(WorkspaceRow {
+                folder: Some(session.cwd.clone()),
+                active: under.len(),
+                last: under
+                    .iter()
+                    .filter_map(|other| model::last_human(&self.state, other))
+                    .max(),
+                temporary: temporary_folder(&session.cwd),
+            });
+        }
+        rows.sort_by(|a, b| {
+            a.temporary
+                .cmp(&b.temporary)
+                .then(b.active.cmp(&a.active))
+                .then(b.last.cmp(&a.last))
+        });
+        let needle = text.trim().to_lowercase();
+        if needle.is_empty() {
+            rows.insert(
+                0,
+                WorkspaceRow {
+                    folder: None,
+                    active: active.len(),
+                    last: None,
+                    temporary: false,
+                },
+            );
+            return rows;
+        }
+        rows.retain(|row| {
+            show_folder(row.folder.as_deref())
+                .to_lowercase()
+                .contains(&needle)
+        });
+        rows
+    }
+
+    /// The folders the first screen offers: every workspace, the start folder, then the folders of the newest sessions.
     pub fn welcome_folders(&self, view: &Welcome) -> Vec<Option<PathBuf>> {
-        let mut choices: Vec<Option<PathBuf>> = Vec::new();
+        let mut choices: Vec<Option<PathBuf>> = vec![None];
         if let Some(start) = &view.start {
             choices.push(Some(start.clone()));
         }
-        choices.push(None);
         let mut sessions: Vec<&Session> = self.sessions.iter().collect();
         sessions.sort_by_key(|session| std::cmp::Reverse(model::last_human(&self.state, session)));
         for session in sessions {
@@ -1130,13 +1196,21 @@ impl App {
 
     /// Takes a new reading of the pull requests of the folder; true when the list changed.
     pub fn poll_pulls(&mut self) -> bool {
-        let folder = self.folder.clone();
+        let folder = self.folder.clone().or_else(|| self.started_in.clone());
         match self.sources.pulls(folder.as_deref()) {
             Some(rows) if rows != self.pulls => {
                 self.pulls = rows;
                 self.relist();
                 true
             }
+            _ => false,
+        }
+    }
+
+    /// Takes in what the folder search of an open folder tree found; true when the tree must be drawn again.
+    pub fn poll_folders(&mut self) -> bool {
+        match &mut self.dialog {
+            Some(Dialog::Folders { picker, .. }) => picker.poll(),
             _ => false,
         }
     }
@@ -1837,6 +1911,10 @@ impl App {
                 self.marked.clear();
             }
             KeyCode::Esc => {
+                if self.query.is_empty() && !self.show_archived {
+                    self.folder = None;
+                    self.selected = 0;
+                }
                 self.query.clear();
                 self.show_archived = false;
                 self.relist();
@@ -1877,13 +1955,11 @@ impl App {
                 });
             }
             KeyCode::Char('u') => self.dialog = Some(Dialog::Usage(AccountsView::new())),
-            KeyCode::Char('d') => {
-                let folder = self
-                    .folder
-                    .as_deref()
-                    .map(|folder| show_folder(Some(folder)))
-                    .unwrap_or_default();
-                self.dialog = Some(Dialog::Folder(folder));
+            KeyCode::Char('w') | KeyCode::Char('d') => {
+                self.dialog = Some(Dialog::Workspaces {
+                    text: String::new(),
+                    selected: 0,
+                });
             }
             KeyCode::Char('a') => {
                 self.show_archived = !self.show_archived;
@@ -2445,6 +2521,9 @@ impl App {
             keep: false,
             bound,
         };
+        if let Some(folder) = &self.folder {
+            form.start = Start::Picked(folder.clone());
+        }
         form.reset_choices(self.sources.as_ref());
         form
     }
@@ -2628,26 +2707,40 @@ impl App {
                     }
                 }
             }
-            Dialog::Folder(text) => {
-                if key.code == KeyCode::Enter {
-                    let typed = text.trim();
-                    if typed.is_empty() {
-                        self.folder = None;
-                        self.relist();
-                        return;
-                    }
-                    let folder = PathBuf::from(expand_home(typed));
-                    if folder.is_dir() {
-                        self.folder = Some(folder);
-                        self.selected = 0;
-                        self.relist();
-                        return;
-                    }
-                    self.notice = Some(format!("the folder {} does not exist", folder.display()));
-                } else {
-                    dialog::edit(text, key);
+            Dialog::Workspaces { text, selected } => match key.code {
+                KeyCode::Up => *selected = selected.saturating_sub(1),
+                KeyCode::Down => {
+                    let last = self.workspace_rows(text).len().saturating_sub(1);
+                    *selected = (*selected + 1).min(last);
                 }
-            }
+                KeyCode::Enter => {
+                    let rows = self.workspace_rows(text);
+                    let typed = text.trim();
+                    let path = PathBuf::from(expand_home(typed));
+                    let a_path = typed.starts_with('/') || typed.starts_with('~');
+                    let chosen = match rows.get(*selected) {
+                        _ if a_path && path.is_dir() => Some(Some(path)),
+                        Some(row) => Some(row.folder.clone()),
+                        None if typed.is_empty() => Some(None),
+                        None => None,
+                    };
+                    match chosen {
+                        Some(folder) => {
+                            self.folder = folder;
+                            self.selected = 0;
+                            self.relist();
+                            return;
+                        }
+                        None => {
+                            self.notice = Some(format!("the folder {typed} does not exist"));
+                        }
+                    }
+                }
+                _ => {
+                    dialog::edit(text, key);
+                    *selected = 0;
+                }
+            },
             Dialog::Prompts {
                 names,
                 selected,
@@ -3392,10 +3485,30 @@ pub fn expand_home(path: &str) -> String {
     ceiba_rules::path::expand(path, "~", &home).unwrap_or_else(|| path.to_string())
 }
 
+/// One row of the workspace dialog; `folder` is `None` for every workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkspaceRow {
+    pub folder: Option<PathBuf>,
+    pub active: usize,
+    pub last: Option<DateTime<Utc>>,
+    pub temporary: bool,
+}
+
+/// True for a folder under the temporary folder of the system, where tests and scratch sessions start.
+pub fn temporary_folder(folder: &Path) -> bool {
+    let system = std::env::temp_dir();
+    let system = system.canonicalize().unwrap_or(system);
+    ["/tmp", "/private/tmp", "/private/var/folders"]
+        .iter()
+        .map(Path::new)
+        .chain(std::iter::once(system.as_path()))
+        .any(|root| folder.starts_with(root))
+}
+
 /// The folder name as the top line shows it, with `~` for the home folder.
 pub fn show_folder(folder: Option<&Path>) -> String {
     let Some(folder) = folder else {
-        return "all folders".to_string();
+        return "all workspaces".to_string();
     };
     let home = std::env::var("HOME").unwrap_or_default();
     let text = folder.to_string_lossy();

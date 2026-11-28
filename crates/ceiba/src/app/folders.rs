@@ -1,13 +1,15 @@
-//! The folder tree of the new-session form. It reads a folder only when the user opens it, one level at a time, and shows a few rows of each folder, so the whole tree is never read or drawn.
+//! The folder tree of the new-session form. It reads a folder only when the user opens it, one level at a time; a filter searches every folder under one folder in a background thread.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-/// How many folders of one folder the tree shows; the rest fold into one row.
-pub const SHOWN: usize = 8;
+/// How many folders that match a filter the picker shows; typing more narrows the rest.
+pub const MATCHES: usize = 500;
 /// How many folders where sessions started the picker shows above the tree.
 pub const RECENT: usize = 5;
 /// How many rows `PageUp` and `PageDown` move.
@@ -73,6 +75,93 @@ pub fn read_level(dir: &Path) -> Level {
         entries,
         error: None,
     }
+}
+
+/// What a background search of every folder under `root` found so far, as paths relative to `root`, shallow folders first.
+#[derive(Debug, Default)]
+struct Found {
+    folders: Mutex<Vec<String>>,
+    done: AtomicBool,
+}
+
+/// A search of every folder under one folder; the thread stops once no picker holds the search.
+#[derive(Clone, Debug)]
+struct Search {
+    root: PathBuf,
+    found: Arc<Found>,
+}
+
+impl PartialEq for Search {
+    fn eq(&self, other: &Search) -> bool {
+        Arc::ptr_eq(&self.found, &other.found)
+    }
+}
+
+impl Eq for Search {}
+
+impl Search {
+    fn start(root: PathBuf) -> Search {
+        let found = Arc::new(Found::default());
+        let shared = Arc::clone(&found);
+        let from = root.clone();
+        std::thread::spawn(move || search(&from, &shared));
+        Search { root, found }
+    }
+
+    fn done(&self) -> bool {
+        self.found.done.load(Ordering::Acquire)
+    }
+}
+
+/// Reads every folder under `root`, breadth first, with the folders `read_level` leaves out left out; a link to a folder is found but not entered.
+fn search(root: &Path, found: &Arc<Found>) {
+    let mut queue: VecDeque<(PathBuf, String)> =
+        VecDeque::from([(root.to_path_buf(), String::new())]);
+    while let Some((dir, rel)) = queue.pop_front() {
+        if Arc::strong_count(found) == 1 {
+            return;
+        }
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut batch = Vec::new();
+        for entry in read.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || SKIPPED.contains(&name.as_str()) {
+                continue;
+            }
+            let (folder, enter) = match entry.file_type() {
+                Ok(kind) if kind.is_dir() => (true, true),
+                Ok(kind) if kind.is_symlink() => (entry.path().is_dir(), false),
+                _ => (false, false),
+            };
+            if !folder {
+                continue;
+            }
+            let path = if rel.is_empty() {
+                name
+            } else {
+                format!("{rel}/{name}")
+            };
+            if enter {
+                queue.push_back((entry.path(), path.clone()));
+            }
+            batch.push(path);
+        }
+        batch.sort_by_key(|path| path.to_lowercase());
+        if let Ok(mut folders) = found.folders.lock() {
+            folders.extend(batch);
+        }
+    }
+    found.done.store(true, Ordering::Release);
+}
+
+/// True when the folder at `rel` matches the lowercase `text`: its name holds the text; a text with slashes must be in its path and end in its name.
+fn matches(rel: &str, text: &str) -> bool {
+    let rel = rel.to_lowercase();
+    let name = rel.rsplit('/').next().unwrap_or_default();
+    let last = text.rsplit('/').next().unwrap_or_default();
+    name.contains(last) && rel.contains(text)
 }
 
 /// The branch that the git repository at `dir` has checked out: `detached` for a commit, `None` when `dir` is no repository. A worktree, whose `.git` is a file, counts too.
@@ -148,12 +237,12 @@ pub enum Row {
         open: bool,
         branch: Option<String>,
     },
-    /// The folders of `parent` that the tree does not show.
-    More {
-        parent: PathBuf,
+    /// A folder that the filter found under its folder; `name` is its path from that folder.
+    Found {
+        path: PathBuf,
+        name: String,
         guide: String,
-        hidden: usize,
-        filtered: bool,
+        branch: Option<String>,
     },
     /// A line that cannot be chosen: why a folder could not be read, or that it has no folder to show.
     Note {
@@ -195,6 +284,13 @@ pub struct Picker {
     pub filter: Option<(PathBuf, String)>,
     /// True while typed keys go to the filter.
     pub typing: bool,
+    /// The search of the folder that the filter is for.
+    search: Option<Search>,
+    /// How many found folders the matches have looked at, and the found folders that match the filter.
+    seen: usize,
+    matched: Vec<String>,
+    /// The branch of each found folder shown so far.
+    branches: HashMap<PathBuf, Option<String>>,
 }
 
 impl Picker {
@@ -208,6 +304,10 @@ impl Picker {
             cursor: 0,
             filter: None,
             typing: false,
+            search: None,
+            seen: 0,
+            matched: Vec::new(),
+            branches: HashMap::new(),
         };
         picker.open_folder(&root);
         let parts: Vec<PathBuf> = focus
@@ -254,34 +354,21 @@ impl Picker {
             });
             return;
         }
-        let typed = self
-            .filter
-            .as_ref()
-            .filter(|(at, text)| at == folder && !text.is_empty())
-            .map(|(_, text)| text.to_lowercase());
-        let matching: Vec<&Entry> = level
-            .entries
-            .iter()
-            .filter(|entry| {
-                typed
-                    .as_ref()
-                    .is_none_or(|text| entry.name.to_lowercase().contains(text.as_str()))
-            })
-            .collect();
-        if matching.is_empty() {
+        if let Some((at, text)) = &self.filter {
+            if at == folder && !text.is_empty() {
+                self.walk_found(folder, prefix, &text.to_lowercase(), rows);
+                return;
+            }
+        }
+        if level.entries.is_empty() {
             rows.push(Row::Note {
                 guide: end,
-                text: match &typed {
-                    Some(text) => format!("no folder matches `{text}`"),
-                    None => "no folders".to_string(),
-                },
+                text: "no folders".to_string(),
             });
             return;
         }
-        let shown = matching.len().min(SHOWN);
-        let hidden = matching.len() - shown;
-        for (index, entry) in matching.iter().take(shown).enumerate() {
-            let last = index + 1 == shown && hidden == 0;
+        for (index, entry) in level.entries.iter().enumerate() {
+            let last = index + 1 == level.entries.len();
             let open = self.open.contains_key(&entry.path);
             rows.push(Row::Folder {
                 path: entry.path.clone(),
@@ -295,14 +382,74 @@ impl Picker {
                 self.walk(&entry.path, &deeper, rows);
             }
         }
-        if hidden > 0 {
-            rows.push(Row::More {
-                parent: folder.to_path_buf(),
-                guide: end,
-                hidden,
-                filtered: typed.is_some(),
+    }
+
+    /// The rows of the folders that the filter `text` matches under `folder`, and a note while the search runs or when more match than it shows.
+    fn walk_found(&self, folder: &Path, prefix: &str, text: &str, rows: &mut Vec<Row>) {
+        let searching = self.search.as_ref().is_some_and(|search| !search.done());
+        let shown = self.matched.len().min(MATCHES);
+        let hidden = self.matched.len() - shown;
+        let note = if searching {
+            Some(format!("searching… {} folders read", self.seen))
+        } else if hidden > 0 {
+            Some(format!("… {hidden} more match · type more"))
+        } else if shown == 0 {
+            Some(format!("no folder matches `{text}`"))
+        } else {
+            None
+        };
+        for (index, rel) in self.matched.iter().take(shown).enumerate() {
+            let last = index + 1 == shown && note.is_none();
+            let path = folder.join(rel);
+            rows.push(Row::Found {
+                branch: self.branches.get(&path).cloned().flatten(),
+                path,
+                name: rel.clone(),
+                guide: format!("{prefix}{}", if last { "└─ " } else { "├─ " }),
             });
         }
+        if let Some(text) = note {
+            rows.push(Row::Note {
+                guide: format!("{prefix}└─ "),
+                text,
+            });
+        }
+    }
+
+    /// Takes in what the search found since the last call; true when the rows changed.
+    pub fn poll(&mut self) -> bool {
+        let Some(search) = self.search.clone() else {
+            return false;
+        };
+        let before = (self.seen, self.matched.len());
+        let done = search.done();
+        let text = match &self.filter {
+            Some((at, text)) if *at == search.root && !text.is_empty() => text.to_lowercase(),
+            _ => return false,
+        };
+        if let Ok(folders) = search.found.folders.lock() {
+            self.matched.extend(
+                folders[self.seen..]
+                    .iter()
+                    .filter(|rel| matches(rel, &text))
+                    .cloned(),
+            );
+            self.seen = folders.len();
+        }
+        let first = before.1 == 0 && !self.matched.is_empty();
+        if first {
+            self.jump_to_first_match();
+        }
+        self.settle();
+        (self.seen, self.matched.len()) != before || done
+    }
+
+    /// Matches the filter again from the first found folder, after the text changed.
+    fn refilter(&mut self) {
+        self.seen = 0;
+        self.matched.clear();
+        self.poll();
+        self.jump_to_first_match();
     }
 
     /// Applies one key; returns what the screen must do, if anything.
@@ -311,23 +458,27 @@ impl Picker {
             let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
             match key.code {
                 KeyCode::Esc => {
-                    self.filter = None;
+                    self.end_filter();
                     self.typing = false;
                 }
                 KeyCode::Enter => return self.choose(),
+                KeyCode::Right => {
+                    self.typing = false;
+                    self.open_or_enter();
+                }
                 KeyCode::Up => self.step(false, 1),
                 KeyCode::Down => self.step(true, 1),
                 KeyCode::Backspace => {
                     if let Some((_, text)) = &mut self.filter {
                         text.pop();
                     }
-                    self.jump_to_first_match();
+                    self.refilter();
                 }
                 KeyCode::Char(c) if !ctrl => {
                     if let Some((_, text)) = &mut self.filter {
                         text.push(c);
                     }
-                    self.jump_to_first_match();
+                    self.refilter();
                 }
                 _ => {
                     self.typing = false;
@@ -340,9 +491,10 @@ impl Picker {
         let key = super::keys::shortcut(key);
         match key.code {
             KeyCode::Esc => {
-                if self.filter.take().is_none() {
+                if self.filter.is_none() {
                     return Some(Picked::Back);
                 }
+                self.end_filter();
             }
             KeyCode::Up | KeyCode::Char('k') => self.step(false, 1),
             KeyCode::Down | KeyCode::Char('j') => self.step(true, 1),
@@ -364,17 +516,29 @@ impl Picker {
         match self.rows().get(self.cursor)? {
             Row::Recent(index) => self.recent.get(*index).map(|found| found.path.clone()),
             Row::Root => Some(self.root.clone()),
-            Row::Folder { path, .. } => Some(path.clone()),
+            Row::Folder { path, .. } | Row::Found { path, .. } => Some(path.clone()),
             _ => None,
         }
     }
 
     fn choose(&mut self) -> Option<Picked> {
-        if let Some(Row::More { .. }) = self.rows().get(self.cursor) {
-            self.start_filter();
-            return None;
-        }
         self.under_cursor().map(Picked::Folder)
+    }
+
+    /// Leaves the filter and opens the tree down to `found`, with the cursor on it.
+    fn reveal(&mut self, found: &Path) {
+        self.end_filter();
+        let Ok(inside) = found.strip_prefix(&self.root).map(Path::to_path_buf) else {
+            return;
+        };
+        let mut at = self.root.clone();
+        for part in inside.parent().into_iter().flat_map(Path::components) {
+            at = at.join(part);
+            self.open_folder(&at);
+        }
+        if let Some(row) = self.row_of(found) {
+            self.cursor = row;
+        }
     }
 
     fn open_folder(&mut self, folder: &Path) {
@@ -391,8 +555,16 @@ impl Picker {
             .as_ref()
             .is_some_and(|(at, _)| at.starts_with(folder))
         {
-            self.filter = None;
+            self.end_filter();
         }
+    }
+
+    /// Drops the filter and stops its search.
+    fn end_filter(&mut self) {
+        self.filter = None;
+        self.search = None;
+        self.seen = 0;
+        self.matched.clear();
     }
 
     fn open_or_enter(&mut self) {
@@ -401,7 +573,7 @@ impl Picker {
                 path, open: false, ..
             }) => self.open_folder(&path),
             Some(Row::Folder { open: true, .. }) | Some(Row::Root) => self.step(true, 1),
-            Some(Row::More { .. }) => self.start_filter(),
+            Some(Row::Found { path, .. }) => self.reveal(&path),
             _ => {}
         }
     }
@@ -416,8 +588,10 @@ impl Picker {
                     self.cursor = self.row_of(parent).unwrap_or_else(|| self.root_row());
                 }
             }
-            Some(Row::More { parent, .. }) => {
-                self.cursor = self.row_of(&parent).unwrap_or_else(|| self.root_row());
+            Some(Row::Found { .. }) => {
+                if let Some((folder, _)) = self.filter.clone() {
+                    self.cursor = self.row_of(&folder).unwrap_or_else(|| self.root_row());
+                }
             }
             Some(Row::Root) => {
                 if let Some(parent) = self.root.parent().map(Path::to_path_buf) {
@@ -430,29 +604,37 @@ impl Picker {
         }
     }
 
-    /// Starts typing a filter for the folders of the folder that holds the row under the cursor.
+    /// Starts typing a filter for every folder under the folder that holds the row under the cursor, and starts searching that folder unless a search of it ran already.
     fn start_filter(&mut self) {
         let folder = match self.rows().get(self.cursor) {
             Some(Row::Folder { path, .. }) => path.parent().map(Path::to_path_buf),
-            Some(Row::More { parent, .. }) => Some(parent.clone()),
+            Some(Row::Found { .. }) => self.filter.as_ref().map(|(at, _)| at.clone()),
             Some(Row::Root) => Some(self.root.clone()),
             _ => None,
         };
-        if let Some(folder) = folder {
-            self.filter = Some((folder, String::new()));
-            self.typing = true;
-        }
-    }
-
-    /// Puts the cursor on the first folder the filter shows.
-    fn jump_to_first_match(&mut self) {
-        let Some((folder, _)) = self.filter.clone() else {
+        let Some(folder) = folder else {
             return;
         };
-        if let Some(index) = self.rows().iter().position(|row| match row {
-            Row::Folder { path, .. } => path.parent() == Some(folder.as_path()),
-            _ => false,
-        }) {
+        if self
+            .search
+            .as_ref()
+            .is_none_or(|search| search.root != folder)
+        {
+            self.search = Some(Search::start(folder.clone()));
+        }
+        self.filter = Some((folder, String::new()));
+        self.typing = true;
+        self.seen = 0;
+        self.matched.clear();
+    }
+
+    /// Puts the cursor on the first folder the filter found.
+    fn jump_to_first_match(&mut self) {
+        if let Some(index) = self
+            .rows()
+            .iter()
+            .position(|row| matches!(row, Row::Found { .. }))
+        {
             self.cursor = index;
         }
     }
@@ -501,6 +683,12 @@ impl Picker {
                 .unwrap_or_else(|| self.root_row());
         }
         for row in rows {
+            if let Row::Found { path, .. } = &row {
+                if !self.branches.contains_key(path) {
+                    self.branches.insert(path.clone(), branch_of(path));
+                }
+                continue;
+            }
             let Row::Folder { path, .. } = row else {
                 continue;
             };
@@ -552,7 +740,7 @@ mod tests {
             .iter()
             .filter_map(|row| match row {
                 Row::Folder { name, guide, .. } => Some(format!("{guide}{name}")),
-                Row::More { guide, hidden, .. } => Some(format!("{guide}… {hidden} more")),
+                Row::Found { name, guide, .. } => Some(format!("{guide}{name}")),
                 Row::Note { guide, text } => Some(format!("{guide}{text}")),
                 _ => None,
             })
@@ -561,6 +749,16 @@ mod tests {
 
     fn under(picker: &Picker) -> Option<PathBuf> {
         picker.under_cursor()
+    }
+
+    fn finish_search(picker: &mut Picker) {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while picker.search.as_ref().is_some_and(|search| !search.done())
+            && std::time::Instant::now() < until
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        picker.poll();
     }
 
     #[test]
@@ -630,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_with_many_folders_shows_eight_and_a_filter_finds_the_rest() {
+    fn a_folder_shows_all_of_its_folders() {
         let dir = tempfile::tempdir().expect("temp dir");
         let root = dir.path().canonicalize().expect("a real path");
         for index in 1..=12 {
@@ -638,28 +836,112 @@ mod tests {
         }
         let mut picker = Picker::new(root.clone(), root.clone(), Vec::new(), &root);
         let shown = names(&picker);
-        assert_eq!(shown.len(), SHOWN + 1, "{shown:?}");
-        assert_eq!(shown.last().map(String::as_str), Some("└─ … 4 more"));
+        assert_eq!(shown.len(), 12, "{shown:?}");
+        assert_eq!(shown.last().map(String::as_str), Some("└─ f12"));
+        for _ in 0..12 {
+            press(&mut picker, KeyCode::Down);
+        }
+        assert_eq!(
+            under(&picker),
+            Some(root.join("f12")),
+            "the cursor reaches the last folder"
+        );
+    }
+
+    #[test]
+    fn a_filter_finds_folders_at_every_depth_of_its_folder() {
+        let (_dir, root) = tree();
+        std::fs::create_dir_all(root.join("work/shop/api/v1/handlers")).expect("folder");
+        let mut picker = Picker::new(root.clone(), root.clone(), Vec::new(), &root);
         press(&mut picker, KeyCode::Char('/'));
-        assert!(picker.typing);
-        press(&mut picker, KeyCode::Char('1'));
+        for c in "hand".chars() {
+            press(&mut picker, KeyCode::Char(c));
+        }
+        finish_search(&mut picker);
+        assert_eq!(names(&picker), ["└─ work/shop/api/v1/handlers"]);
+        assert_eq!(under(&picker), Some(root.join("work/shop/api/v1/handlers")));
+        press(&mut picker, KeyCode::Backspace);
+        press(&mut picker, KeyCode::Backspace);
+        press(&mut picker, KeyCode::Backspace);
+        press(&mut picker, KeyCode::Backspace);
+        for c in "shop/ap".chars() {
+            press(&mut picker, KeyCode::Char(c));
+        }
+        finish_search(&mut picker);
         assert_eq!(
             names(&picker),
-            ["├─ f01", "├─ f10", "├─ f11", "└─ f12"],
-            "the filter finds the folders that did not show"
+            ["└─ work/shop/api"],
+            "a typed slash matches the path"
         );
-        assert_eq!(under(&picker), Some(root.join("f01")));
-        press(&mut picker, KeyCode::Char('2'));
-        assert_eq!(names(&picker), ["└─ f12"]);
+        press(&mut picker, KeyCode::Right);
+        assert_eq!(picker.filter, None, "→ leaves the filter");
         assert_eq!(
-            press(&mut picker, KeyCode::Enter),
-            Some(Picked::Folder(root.join("f12")))
+            under(&picker),
+            Some(root.join("work/shop/api")),
+            "→ shows the folder in the tree"
         );
-        press(&mut picker, KeyCode::Char('x'));
-        assert_eq!(names(&picker), ["└─ no folder matches `12x`"]);
+        assert!(
+            names(&picker).contains(&"      ├─ api".to_string()),
+            "{:?}",
+            names(&picker)
+        );
+        press(&mut picker, KeyCode::Char('/'));
+        for c in "zzz".chars() {
+            press(&mut picker, KeyCode::Char(c));
+        }
+        finish_search(&mut picker);
+        assert_eq!(
+            names(&picker),
+            [
+                "├─ Documents",
+                "├─ side",
+                "└─ work",
+                "   ├─ infra",
+                "   └─ shop",
+                "      └─ no folder matches `zzz`"
+            ],
+            "/ on a folder in the tree searches the folder that holds it"
+        );
+        let found = picker
+            .search
+            .as_ref()
+            .map(|search| Arc::clone(&search.found));
         press(&mut picker, KeyCode::Esc);
         assert_eq!(picker.filter, None);
-        assert_eq!(names(&picker).len(), SHOWN + 1);
+        assert_eq!(picker.search, None, "esc stops the search");
+        assert_eq!(
+            found.map(|found| Arc::strong_count(&found)),
+            Some(1),
+            "no picker holds the search"
+        );
+    }
+
+    #[test]
+    fn a_filter_inside_a_folder_searches_only_under_that_folder() {
+        let (_dir, root) = tree();
+        let mut picker = Picker::new(
+            root.clone(),
+            root.clone(),
+            Vec::new(),
+            &root.join("work/infra"),
+        );
+        press(&mut picker, KeyCode::Char('/'));
+        assert_eq!(
+            picker.filter.as_ref().map(|(at, _)| at.clone()),
+            Some(root.join("work"))
+        );
+        press(&mut picker, KeyCode::Char('i'));
+        finish_search(&mut picker);
+        assert_eq!(
+            names(&picker),
+            [
+                "├─ Documents",
+                "├─ side",
+                "└─ work",
+                "   ├─ infra",
+                "   └─ shop/api"
+            ]
+        );
     }
 
     #[test]

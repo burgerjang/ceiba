@@ -1,3 +1,5 @@
+*Inspired by pstack by poteto at Cursor.*
+
 <div align="center">
 
 <img src="assets/mascot.png" alt="Ceiba mascot: a ceiba tree with three status lights and a small terminal" width="200" />
@@ -99,8 +101,8 @@ There is no second binary to install. Each launch points the link `~/.ceiba/bin/
 
 ## First run
 
-1. Run `ceiba` in a project folder. `ceiba --all` opens every folder.
-2. The first time, Ceiba shows the CLIs, logins, rules and usage it found. Choose a folder with `↑` `↓` and press `enter`. `a` takes every folder.
+1. Run `ceiba` in any folder. The list shows the active sessions of every workspace: the folder where a session started. The WORKSPACE column names it, in yellow when it lies outside the folder you started in.
+2. The first time, Ceiba shows the CLIs, logins, rules and usage it found. `enter` on `everything` opens every workspace; `↑` `↓` choose one folder instead.
 3. Press `n` to start a session. `tab` moves between CLI, account, folder, permission and label. `←` `→` change a choice. `enter` starts the session.
 4. Work in the pane. Every key goes to the CLI, except the pane keys below.
 5. Press `ctrl-x` to go back to the list. The session keeps running.
@@ -169,10 +171,10 @@ The top line shows the folder, `N active of M` and `? keys`. At the right it sho
 | `f` | Close the open session and open it again on the rules of now. Use it on a session that shows `rules changed`, or to renew a session before its next prompt. A busy session needs a second `f` |
 | `g` | On an open session that a usage limit stopped: Ceiba types the continue prompt into it when the limit resets. A second `g` takes that back. Ceiba forgets it when the pane closes |
 | `s` | Send a saved prompt to the open session: choose a file of `~/.ceiba/prompts/` and press `enter`. A busy session and a session that is not open are skipped |
-| `d` | Change the working folder. Empty shows every folder |
+| `w` | Choose a workspace: every workspace first, then each folder with active sessions and how many are under it. Type to filter, or type a folder path. `enter` shows only that workspace; `n` then starts a new session in it. `d` opens the same dialog |
 | `a` | Show archived sessions |
 | `o` | Screen settings: navigator, pane style, motion, blink |
-| `esc` | Clear the search and the archived view |
+| `esc` | Clear the search and the archived view; with neither, show every workspace again |
 | `ctrl-r` | Read the usage of every login now |
 | `ctrl-x` | Back to the open panes |
 | `?` | All keys |

@@ -137,33 +137,52 @@ fn counted(header: &str, active: usize, total: usize, open: usize) -> bool {
 
 // The list.
 
-/// The list shows the sessions of both CLIs in the working folder, newest first, and nothing from another folder.
+/// The list shows the sessions of both CLIs in every workspace, newest first; `w` narrows it to one workspace.
 #[test]
-fn the_list_shows_the_sessions_of_both_clis_in_this_folder() {
+fn the_list_shows_every_workspace_and_w_narrows_it_to_one() {
     let world = two();
     world.claude_session(CLAUDE_C, CHARLIE, &world.root.join("elsewhere"), minutes(3));
     let mut ceiba = Ceiba::list(&world, &[]);
     let text = ceiba.expect(ALFA);
     assert!(
-        header(&ceiba).contains(&world.work.display().to_string()),
+        header(&ceiba).contains(&format!("started in {}", world.work.display())),
         "{text}"
     );
-    assert!(counted(&header(&ceiba), 2, 2, 0), "{text}");
-    assert!(text.contains(BRAVO) && !text.contains(CHARLIE), "{text}");
+    assert!(counted(&header(&ceiba), 3, 3, 0), "{text}");
+    assert!(text.contains(BRAVO) && text.contains(CHARLIE), "{text}");
     assert!(text.contains(" recent ─"), "{text}");
     let alfa = ceiba.line(ALFA).expect("row");
     assert!(
-        alfa.contains(" ▸   claude") && alfa.contains("default") && not_open(&alfa),
+        alfa.contains("    claude") && alfa.contains("default") && not_open(&alfa),
         "{alfa}"
     );
     let bravo = ceiba.line(BRAVO).expect("row");
     assert!(bravo.contains("codex") && not_open(&bravo), "{bravo}");
+    let charlie = ceiba.line(CHARLIE).expect("row");
+    assert!(
+        charlie.contains(" ▸   claude") && charlie.contains("elsewhere"),
+        "the newest session of any workspace comes first: {charlie}"
+    );
     let at = |title: &str| text.find(title).expect("title");
-    assert!(at(ALFA) < at(BRAVO), "newest first\n{text}");
+    assert!(
+        at(CHARLIE) < at(ALFA) && at(ALFA) < at(BRAVO),
+        "newest first\n{text}"
+    );
     assert!(
         text.contains("enter  open") && text.contains(" usage ─"),
         "{text}"
     );
+    ceiba.key(b"w");
+    ceiba.expect("every workspace");
+    ceiba.key(world.work.display().to_string().as_bytes());
+    ceiba.key(b"\r");
+    let text = ceiba.wait("one workspace", STEP, |text| !text.contains(CHARLIE));
+    assert!(
+        header(&ceiba).contains(&format!("workspace {}", world.work.display())),
+        "{text}"
+    );
+    assert!(counted(&header(&ceiba), 2, 2, 0), "{text}");
+    assert!(text.contains(ALFA) && text.contains(BRAVO), "{text}");
     ceiba.quit();
     assert!(world.launches().is_empty());
 }
@@ -197,7 +216,7 @@ fn all_shows_the_sessions_of_every_folder() {
     let ceiba = Ceiba::list(&world, &["--all"]);
     let text = ceiba.expect(CHARLIE);
     assert!(text.contains(ALFA) && text.contains(BRAVO), "{text}");
-    assert!(header(&ceiba).contains("all folders"), "{text}");
+    assert!(header(&ceiba).contains("all workspaces"), "{text}");
     assert!(header(&ceiba).contains("3 active of 3"), "{text}");
 }
 
@@ -211,7 +230,7 @@ fn started_in_the_home_folder_the_list_shows_every_folder() {
     assert!(text.contains("▸ everything"), "{text}");
     ceiba.send(ENTER);
     let text = ceiba.expect(CHARLIE);
-    assert!(header(&ceiba).contains("all folders"), "{text}");
+    assert!(header(&ceiba).contains("all workspaces"), "{text}");
 }
 
 /// An empty store says how to start a session.

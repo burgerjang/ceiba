@@ -456,7 +456,11 @@ pub enum Dialog {
         selected: usize,
         rename: Option<String>,
     },
-    Folder(String),
+    /// The workspace dialog: `text` filters the workspaces, or names a folder to open.
+    Workspaces {
+        text: String,
+        selected: usize,
+    },
     /// The folder tree of the new-session form; the form comes back when a folder is picked or the tree closes.
     Folders {
         form: Box<NewSession>,
@@ -496,7 +500,7 @@ impl Dialog {
             Dialog::Find(view) => view.query.push_str(&text),
             Dialog::Label { text: field, .. }
             | Dialog::Topic { text: field, .. }
-            | Dialog::Folder(field)
+            | Dialog::Workspaces { text: field, .. }
             | Dialog::TopicMenu {
                 rename: Some(field),
                 ..
@@ -868,6 +872,94 @@ fn used_ago(then: Option<chrono::DateTime<chrono::Utc>>) -> String {
     }
 }
 
+/// How many workspaces the workspace dialog shows at once.
+const WORKSPACES_SHOWN: usize = 10;
+
+/// The workspace dialog: every workspace, then each workspace with active sessions; the list shows only the one picked.
+fn workspaces(app: &App, text: &str, selected: usize, buf: &mut Buffer, area: Rect) {
+    let rows = app.workspace_rows(text);
+    let shown = rows.len().clamp(1, WORKSPACES_SHOWN) as u16;
+    let spot = panel(buf, area, 80, shown + 11, "Workspace");
+    let mut c = Canvas::new(buf, spot);
+    c.bg = Some(PANEL);
+    c.segs(
+        3,
+        2,
+        &[
+            seg(format!("{:<46}", "workspace"), fg(DIM)),
+            seg(format!("{:>6}", "active"), fg(DIM)),
+            seg("   last", fg(DIM)),
+        ],
+    );
+    if rows.is_empty() {
+        c.put(
+            3,
+            3,
+            "No workspace matches. Enter opens the folder you typed.",
+            fg(DIM),
+        );
+    }
+    let start = first_row(selected, rows.len(), WORKSPACES_SHOWN);
+    for (offset, row) in rows.iter().enumerate().skip(start).take(WORKSPACES_SHOWN) {
+        let y = 3 + (offset - start) as u16;
+        let on = offset == selected;
+        let bg = if on { SELECTED } else { PANEL };
+        if on {
+            c.fill(2, y, 76, 1, SELECTED);
+        }
+        let name = match &row.folder {
+            Some(folder) => tail(&super::show_folder(Some(folder)), 42),
+            None => "every workspace".to_string(),
+        };
+        let name_style = match (&row.folder, row.temporary) {
+            (None, _) => fg(BLUE),
+            (_, true) => fg(DIM),
+            _ if on => strong(),
+            _ => plain(),
+        };
+        let mut line = vec![
+            seg(if on { "▸ " } else { "  " }, fg(BLUE).bg(bg)),
+            seg(super::ui::fit(&name, 44), name_style.bg(bg)),
+            seg(format!("{:>6}", row.active), plain().bg(bg)),
+        ];
+        if row.folder.is_some() {
+            line.push(seg(format!("   {:<9}", used_ago(row.last)), fg(DIM).bg(bg)));
+        }
+        if row.folder.is_some() && row.folder == app.started_in {
+            line.push(seg("started here", fg(YELLOW).bg(bg)));
+        }
+        c.segs(1, y, &line);
+    }
+    let y = 4 + shown;
+    c.segs(
+        3,
+        y,
+        &[
+            seg("find  ", fg(BLUE)),
+            seg(clip(text, 60), strong()),
+            cursor(true),
+        ],
+    );
+    c.put(
+        3,
+        y + 1,
+        "Type to filter, or type a folder path to open it.",
+        fg(DIM),
+    );
+    c.segs(
+        3,
+        y + 3,
+        &chips(
+            &[
+                ("enter", "show only this"),
+                ("↑↓", "move"),
+                ("esc", "close"),
+            ],
+            2,
+        ),
+    );
+}
+
 /// One row of the folder tree; `on` is the row under the cursor.
 fn tree_row(picker: &Picker, row: &TreeRow, on: bool) -> Vec<Seg> {
     let lit = |style: Style| if on { style.bg(SELECTED) } else { style };
@@ -935,22 +1027,27 @@ fn tree_row(picker: &Picker, row: &TreeRow, on: bool) -> Vec<Seg> {
             }
             out
         }
-        TreeRow::More {
+        TreeRow::Found {
+            path,
+            name,
             guide,
-            hidden,
-            filtered,
-            ..
-        } => vec![
-            seg(guide.clone(), fg(DIM)),
-            seg(
-                if *filtered {
-                    format!("… {hidden} more match · type more")
-                } else {
-                    format!("… {hidden} more · / filters this folder")
-                },
-                lit(fg(DIM)),
-            ),
-        ],
+            branch,
+        } => {
+            let mut out = vec![
+                seg(guide.clone(), fg(DIM)),
+                seg(name.clone(), lit(name_style)),
+            ];
+            let more = marks(path, branch.as_ref());
+            if !more.is_empty() {
+                let left = guide.width() + name.width();
+                out.push(seg(
+                    " ".repeat(48usize.saturating_sub(left).max(2)),
+                    plain(),
+                ));
+                out.extend(more);
+            }
+            out
+        }
         TreeRow::Note { guide, text } => {
             vec![seg(guide.clone(), fg(DIM)), seg(text.clone(), fg(DIM))]
         }
@@ -984,7 +1081,7 @@ fn folder_tree(picker: &Picker, buf: &mut Buffer, area: Rect) {
                 cursor(picker.typing),
                 seg(
                     format!(
-                        "   in {} · esc clears",
+                        "   under {} · → shows it in the tree · esc clears",
                         tail(&super::show_folder(Some(folder)), 48)
                     ),
                     fg(DIM),
@@ -2820,20 +2917,7 @@ pub fn draw(app: &App, dialog: &Dialog, area: Rect, buf: &mut Buffer) {
             &[vec![seg(text.clone(), strong()), cursor(true)]],
             &[("enter", "save"), ("esc", "cancel")],
         ),
-        Dialog::Folder(text) => small(
-            buf,
-            area,
-            80,
-            "Working folder",
-            &[
-                vec![seg(text.clone(), strong()), cursor(true)],
-                vec![seg(
-                    "The list shows the sessions of this folder. Empty shows every folder.",
-                    fg(DIM),
-                )],
-            ],
-            &[("enter", "open"), ("esc", "cancel")],
-        ),
+        Dialog::Workspaces { text, selected } => workspaces(app, text, *selected, buf, area),
         Dialog::Prompts {
             names,
             selected,

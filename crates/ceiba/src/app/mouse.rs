@@ -194,6 +194,32 @@ impl App {
         }
     }
 
+    /// Where `mouse` sends `event` in the state of now, for the key trace: a dialog, the list, the child of a pane, or the scrollback of a pane.
+    pub fn mouse_route(&self, event: MouseEvent) -> String {
+        if self.dialog.is_some() {
+            return "dropped: a dialog is open".to_string();
+        }
+        if self.mode == Mode::List {
+            return "list".to_string();
+        }
+        let areas = pane_areas(self);
+        let Some(&(index, _, body)) = areas
+            .iter()
+            .find(|(_, area, _)| inside(*area, event.column, event.row))
+        else {
+            return "dropped: on no pane".to_string();
+        };
+        let wanted = self.panes[index].pty.mouse_wanted();
+        let shift = event.modifiers.contains(KeyModifiers::SHIFT);
+        let in_body = inside(body, event.column, event.row);
+        let to = if wanted && !shift && in_body {
+            "child"
+        } else {
+            "scrollback"
+        };
+        format!("pane {index} {to} (child wants mouse: {wanted}, shift: {shift}, in body: {in_body}, body: {body:?})")
+    }
+
     fn pane_mouse(&mut self, event: MouseEvent) -> Option<String> {
         let areas = pane_areas(self);
         let &(index, _, body) = areas
