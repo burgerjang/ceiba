@@ -157,12 +157,19 @@ mod tests {
                 .stderr(std::process::Stdio::piped())
                 .spawn()
                 .expect("sh runs");
-            child
+            let written = child
                 .stdin
                 .take()
                 .expect("stdin")
-                .write_all(b"{\"tool\":1}")
-                .expect("input");
+                .write_all(b"{\"tool\":1}");
+            // A program that ends without reading its input can close the pipe before the write.
+            assert!(
+                written.as_ref().map_or_else(
+                    |error| error.kind() == std::io::ErrorKind::BrokenPipe,
+                    |()| true
+                ),
+                "input: {written:?}"
+            );
             let output = child.wait_with_output().expect("output");
             (
                 output.status.code(),
