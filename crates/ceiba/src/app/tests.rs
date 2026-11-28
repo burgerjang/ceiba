@@ -1166,8 +1166,9 @@ fn a_handoff_starts_the_other_cli_with_a_note_and_links_the_sessions() {
     app.panes[0].started -= Duration::from_secs(10);
     app.refresh_status();
     assert!(app.panes[0].pending.is_none());
+    // The note is taller than the pane, so its first line scrolls away; its last line, the transcript, stays.
     assert!(
-        wait_for(app, 0, "Ceiba handoff from"),
+        wait_for(app, 0, "fix the login"),
         "the note did not reach the pane; {}",
         pane_screen(app, 0)
     );
