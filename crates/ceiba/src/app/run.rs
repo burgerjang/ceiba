@@ -44,7 +44,14 @@ fn restore() {
     let _ = disable_raw_mode();
 }
 
-fn draw_pane(app: &App, index: usize, area: Rect, frame: &mut Frame, focused: bool, look: &Look) {
+fn draw_pane(
+    app: &App,
+    index: usize,
+    area: Rect,
+    frame: &mut Frame<'_>,
+    focused: bool,
+    look: &Look,
+) {
     let Some(head) = app.frame(index) else {
         return;
     };
@@ -64,7 +71,7 @@ fn draw_pane(app: &App, index: usize, area: Rect, frame: &mut Frame, focused: bo
 }
 
 /// Draws the whole screen.
-pub fn draw(app: &App, frame: &mut Frame) {
+pub fn draw(app: &App, frame: &mut Frame<'_>) {
     let area = frame.area();
     let welcome = matches!(app.dialog, Some(dialog::Dialog::Welcome(_)));
     match app.mode {

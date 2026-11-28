@@ -122,8 +122,8 @@ pub fn reset_from_text(text: &str, after: DateTime<Utc>) -> Option<i64> {
         [day, _] => {
             let weekday = weekday_of(day)?;
             let today = local.date_naive();
-            let ahead = (7 + weekday.num_days_from_monday() as i64
-                - today.weekday().num_days_from_monday() as i64)
+            let ahead = (7 + i64::from(weekday.num_days_from_monday())
+                - i64::from(today.weekday().num_days_from_monday()))
                 % 7;
             let first = at(today + chrono::Duration::days(ahead))?;
             if first < local {

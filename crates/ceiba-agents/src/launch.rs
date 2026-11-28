@@ -116,14 +116,16 @@ pub fn owner_of(accounts: &[Account], agent: Agent, file: &Path, home: &Path) ->
                 .then(|| (root.components().count(), account))
         })
         .max_by_key(|(depth, _)| *depth)
-        .map(|(_, account)| account.clone())
-        .unwrap_or_else(|| {
-            accounts
-                .iter()
-                .find(|account| account.provider == agent && account.is_inherited())
-                .cloned()
-                .unwrap_or_else(|| Account::inherited(agent))
-        })
+        .map_or_else(
+            || {
+                accounts
+                    .iter()
+                    .find(|account| account.provider == agent && account.is_inherited())
+                    .cloned()
+                    .unwrap_or_else(|| Account::inherited(agent))
+            },
+            |(_, account)| account.clone(),
+        )
 }
 
 /// How long the CLI may take to say which account it runs as.
@@ -179,7 +181,7 @@ fn same_cli(expected: Agent, found: Agent) -> Result<(), WrongCli> {
 fn finish(mut command: Command, permission: &Permission, attach: Option<&Attach>) -> Command {
     command
         .args
-        .extend(permission.args.iter().map(|arg| arg.to_string()));
+        .extend(permission.args.iter().map(ToString::to_string));
     if let Some(attach) = attach {
         command.args.extend(attach.args.iter().cloned());
         add_env(&mut command.env, &attach.env);
@@ -571,7 +573,7 @@ mod tests {
         let target = crate::attach::Target {
             home: root.path().to_path_buf(),
             pane: "run-1".to_string(),
-            snapshot: snapshot.clone(),
+            snapshot,
             resume_of: None,
         };
         let attach = crate::claude::attach::attach(&target).unwrap();

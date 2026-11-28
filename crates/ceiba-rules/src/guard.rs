@@ -339,7 +339,7 @@ pub struct Denial {
     pub subject: String,
     /// The part of the call that decided the refusal, such as `> ../out.html`.
     pub matched: Option<String>,
-    /// Where the rule is defined, such as `ceiba guards/files.toml:14 guard `no-rc-edit``.
+    /// Where the rule is defined, such as ``ceiba guards/files.toml:14 guard `no-rc-edit` ``.
     pub source: String,
 }
 
@@ -387,7 +387,7 @@ impl Guards {
     }
 
     /// The first guard that refuses `call`, or `None` when no guard does; a guard whose check fails refuses.
-    pub fn judge(&self, call: &ToolCall, place: &Place) -> Option<Denial> {
+    pub fn judge(&self, call: &ToolCall, place: &Place<'_>) -> Option<Denial> {
         self.refusals(call, place, true).into_iter().next()
     }
 
@@ -395,7 +395,7 @@ impl Guards {
     pub fn check(
         &self,
         call: &ToolCall,
-        place: &Place,
+        place: &Place<'_>,
         deadline: Instant,
     ) -> Result<Option<Denial>, String> {
         let parsed = parse_shell(call);
@@ -411,11 +411,11 @@ impl Guards {
     }
 
     /// Every guard that refuses `call`, one entry for each guard name; a guard whose check fails is listed as refusing.
-    pub fn matching(&self, call: &ToolCall, place: &Place) -> Vec<Denial> {
+    pub fn matching(&self, call: &ToolCall, place: &Place<'_>) -> Vec<Denial> {
         self.refusals(call, place, false)
     }
 
-    fn refusals(&self, call: &ToolCall, place: &Place, first: bool) -> Vec<Denial> {
+    fn refusals(&self, call: &ToolCall, place: &Place<'_>, first: bool) -> Vec<Denial> {
         let parsed = parse_shell(call);
         let mut out: Vec<Denial> = Vec::new();
         for (row, regex) in &self.rows {
@@ -455,7 +455,7 @@ impl Guard {
     fn reason_for(
         &self,
         call: &ToolCall,
-        place: &Place,
+        place: &Place<'_>,
         deadline: Instant,
     ) -> Result<Option<String>, String> {
         if self.exec.is_empty() {
@@ -480,7 +480,7 @@ impl Guard {
 fn exec_denies(
     row: &Guard,
     call: &ToolCall,
-    place: &Place,
+    place: &Place<'_>,
     deadline: Instant,
 ) -> Result<Option<String>, String> {
     let program = &row.exec[0];
@@ -505,7 +505,7 @@ fn exec_denies(
             row.name
         )
     })?;
-    let group = child.id() as libc::pid_t;
+    let group = libc::pid_t::try_from(child.id()).expect("a process ID fits pid_t");
     let end_group = || {
         // SAFETY: `kill` takes plain integers; a negative pid names the process group of the judge.
         unsafe { libc::kill(-group, libc::SIGKILL) };
@@ -576,14 +576,14 @@ fn exec_denies(
 }
 
 /// Refuses a call whose command text changes a file under the Ceiba data folder, after any `cd` earlier in the line; no pack can turn this off. A file inside the home of a login is not refused: the machine login has its home outside the data folder, and a login that Ceiba made gets the same.
-pub fn protect_home(call: &ToolCall, place: &Place, ceiba_home: &str) -> Option<Denial> {
+pub fn protect_home(call: &ToolCall, place: &Place<'_>, ceiba_home: &str) -> Option<Denial> {
     let named = |target: &str| {
         expand(target, "$CEIBA_HOME", ceiba_home)
             .or_else(|| expand(target, "${CEIBA_HOME}", ceiba_home))
             .unwrap_or_else(|| target.to_string())
     };
     let homes = format!("{}/{LOGIN_HOMES}", ceiba_home.trim_end_matches('/'));
-    let inside = |at: &Place, target: &str| {
+    let inside = |at: &Place<'_>, target: &str| {
         let path = at.absolute(&named(target));
         is_under(&path, ceiba_home) && !inside_of(&path, &homes)
     };
@@ -662,7 +662,7 @@ fn changed_by(simple: &Simple) -> Vec<&str> {
 mod tests {
     use super::*;
 
-    const PLACE: Place = Place {
+    const PLACE: Place<'_> = Place {
         cwd: "/work/app",
         home: Some("/home/jane"),
     };

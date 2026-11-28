@@ -1,5 +1,6 @@
 //! Writes merged rules to a folder that a session keeps for its whole life.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -104,8 +105,10 @@ pub fn digest<'a>(parts: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Strin
         .finalize()
         .iter()
         .take(8)
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 /// Writes `entries` to `dir` through a staging folder and one rename; a folder that is there is kept.
@@ -450,8 +453,8 @@ mod tests {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct OlderGuard {
-        #[serde(default, rename = "name")]
-        _name: String,
+        #[serde(default)]
+        name: String,
         #[serde(default, rename = "tool")]
         _tool: Vec<serde_json::Value>,
         #[serde(default, rename = "program")]
@@ -530,7 +533,7 @@ mod tests {
         let guards = fs::read(snapshot.dir.join(GUARDS_FILE)).expect("guards.json");
         let older: OlderGuardFile =
             serde_json::from_slice(&guards).expect("an older build reads the guards");
-        assert_eq!(older.guards[0]._name, "no-hard-reset");
+        assert_eq!(older.guards[0].name, "no-hard-reset");
         let flows = fs::read(snapshot.dir.join(FLOWS_FILE)).expect("flows.json");
         let older: OlderFlowSet =
             serde_json::from_slice(&flows).expect("an older build reads the flows");
@@ -587,7 +590,7 @@ mod tests {
             .flatten()
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(left, vec![snapshot.hash.clone()]);
+        assert_eq!(left, vec![snapshot.hash]);
     }
 
     #[test]

@@ -395,18 +395,21 @@ fn keychain_account() -> String {
         .ok()
         .filter(|user| !user.is_empty())
         .or_else(|| {
-            // SAFETY: getpwuid returns a pointer into static storage that is read before any other call.
-            unsafe {
-                let entry = libc::getpwuid(libc::geteuid());
-                if entry.is_null() || (*entry).pw_name.is_null() {
-                    return None;
-                }
-                Some(
-                    std::ffi::CStr::from_ptr((*entry).pw_name)
-                        .to_string_lossy()
-                        .into_owned(),
-                )
+            // SAFETY: geteuid takes nothing and cannot fail.
+            let uid = unsafe { libc::geteuid() };
+            // SAFETY: getpwuid returns null or a pointer into static storage that is read before any other call.
+            let entry = unsafe { libc::getpwuid(uid) };
+            if entry.is_null() {
+                return None;
             }
+            // SAFETY: entry is not null and points to the passwd record that getpwuid filled.
+            let name = unsafe { (*entry).pw_name };
+            if name.is_null() {
+                return None;
+            }
+            // SAFETY: pw_name is not null and is a NUL-terminated string in the same record.
+            let name = unsafe { std::ffi::CStr::from_ptr(name) };
+            Some(name.to_string_lossy().into_owned())
         });
     user.filter(|user| {
         user.bytes()
@@ -449,7 +452,8 @@ fn keychain_service(
     Ok(format!("Claude Code-credentials-{}", &digest[..8]))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
     use std::os::unix::{fs::PermissionsExt, process::ExitStatusExt};
@@ -777,7 +781,7 @@ mod tests {
         for blob in [
             r#"{"claudeAiOauth":{"accessToken":"synthetic","expiresAt":1}}"#,
             r#"{"claudeAiOauth":{"accessToken":"bad\nconfig"}}"#,
-            r#"{}"#,
+            r"{}",
         ] {
             assert!(token_from_blob(blob.as_bytes()).is_err());
         }
@@ -894,9 +898,7 @@ mod tests {
         let config = PathBuf::from(std::env::var_os("HOME").unwrap()).join(".claude");
         let mut account = Account::inherited(Agent::Claude);
         if mode == "explicit" {
-            account.slot = Slot::Isolated {
-                path: config.clone(),
-            };
+            account.slot = Slot::Isolated { path: config };
         }
         let identity = claude_account_for(&account, &cwd).unwrap();
         assert_eq!(identity.email, "person@example.test");

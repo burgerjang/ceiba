@@ -1,5 +1,6 @@
 //! The screen: the list, the session tabs and the dialogs, and the keys that move between them.
 
+use std::fmt::Write as _;
 pub mod dialog;
 pub mod folders;
 pub mod keys;
@@ -341,8 +342,8 @@ pub struct App {
     pub clock: std::time::Instant,
     /// The flow of each closed session as its `flow.json` showed it, with the time the file changed.
     saved: HashMap<String, (std::time::SystemTime, Option<PaneStatus>)>,
-    /// The flows of the rules for the stages of closed sessions: `None` until the list first needs them.
-    flow_set: Option<Option<ceiba_rules::flow::FlowSet>>,
+    /// The flows of the rules for the stages of closed sessions, read when the list first needs them.
+    flow_set: std::cell::OnceCell<Option<ceiba_rules::flow::FlowSet>>,
     /// The `rules_stamp` that `flow_set` was read under.
     flow_stamp: Option<String>,
     /// The name of the rules snapshot that a launch would get now.
@@ -458,7 +459,7 @@ impl App {
             settings,
             clock: std::time::Instant::now(),
             saved: HashMap::new(),
-            flow_set: None,
+            flow_set: std::cell::OnceCell::new(),
             flow_stamp: None,
             rules_now: None,
             newer_binary: false,
@@ -777,10 +778,10 @@ impl App {
             if sent == 1 { "" } else { "s" }
         );
         if busy > 0 {
-            said.push_str(&format!(" {busy} busy, skipped."));
+            let _ = write!(said, " {busy} busy, skipped.");
         }
         if closed > 0 {
-            said.push_str(&format!(" {closed} not open, skipped."));
+            let _ = write!(said, " {closed} not open, skipped.");
         }
         self.notice = Some(said);
     }
@@ -944,7 +945,7 @@ impl App {
         let stamp = self.sources.rules_stamp();
         if stamp != self.flow_stamp {
             self.flow_stamp = stamp;
-            self.flow_set = None;
+            self.flow_set = std::cell::OnceCell::new();
             self.saved.clear();
             self.rules_now = self.sources.rules_now();
         }
@@ -1353,10 +1354,7 @@ impl App {
                 rules: self.rules_mark(pane),
             })
             .collect();
-        if self.flow_set.is_none() {
-            self.flow_set = Some(self.sources.flows());
-        }
-        let flows = self.flow_set.as_ref().and_then(Option::as_ref);
+        let flows = self.flow_set.get_or_init(|| self.sources.flows()).as_ref();
         let home = &self.home;
         let cache = std::cell::RefCell::new(std::mem::take(&mut self.saved));
         let saved = |session: &Session| -> Option<PaneStatus> {
@@ -1434,33 +1432,34 @@ impl App {
     /// Moves one page, stopping at the first or the last row.
     fn move_page(&mut self, step: isize) {
         let lines = &self.listing.lines;
-        if lines.is_empty() {
+        let Some(last) = lines.len().checked_sub(1) else {
             return;
+        };
+        let mut at = self.selected.saturating_add_signed(step).min(last);
+        while !lines[at].selectable() {
+            let back = if step > 0 {
+                at.checked_sub(1)
+            } else {
+                Some(at + 1).filter(|&next| next <= last)
+            };
+            let Some(back) = back else {
+                return;
+            };
+            at = back;
         }
-        let last = lines.len() as isize - 1;
-        let mut at = (self.selected as isize + step).clamp(0, last);
-        let back = if step > 0 { -1 } else { 1 };
-        while (0..=last).contains(&at) && !lines[at as usize].selectable() {
-            at += back;
-        }
-        if (0..=last).contains(&at) {
-            self.selected = at as usize;
-        }
+        self.selected = at;
     }
 
     fn move_selection(&mut self, step: isize) {
         let lines = &self.listing.lines;
-        if lines.is_empty() {
-            return;
-        }
-        let mut at = self.selected as isize;
+        let mut at = self.selected;
         loop {
-            at += step;
-            if at < 0 || at >= lines.len() as isize {
-                return;
-            }
-            if lines[at as usize].selectable() {
-                self.selected = at as usize;
+            at = match at.checked_add_signed(step) {
+                Some(next) if next < lines.len() => next,
+                _ => return,
+            };
+            if lines[at].selectable() {
+                self.selected = at;
                 return;
             }
         }
@@ -1670,7 +1669,7 @@ impl App {
         if session.agent == Agent::Codex {
             if let Some(pane) = self.panes.last_mut() {
                 pane.turn = Some(crate::term::turn_status::TurnStatusReader::new(
-                    session.file.clone(),
+                    session.file,
                 ));
             }
         }
@@ -1955,7 +1954,7 @@ impl App {
                 });
             }
             KeyCode::Char('u') => self.dialog = Some(Dialog::Usage(AccountsView::new())),
-            KeyCode::Char('w') | KeyCode::Char('d') => {
+            KeyCode::Char('w' | 'd') => {
                 self.dialog = Some(Dialog::Workspaces {
                     text: String::new(),
                     selected: 0,
@@ -2048,7 +2047,7 @@ impl App {
             KeyCode::Char('g') => self.go_on_after_limit(),
             KeyCode::Char('s') => self.pick_prompt(),
             KeyCode::Char('o') => {
-                self.dialog = Some(Dialog::Screen(ScreenView::new(self.settings)))
+                self.dialog = Some(Dialog::Screen(ScreenView::new(self.settings)));
             }
             KeyCode::Char('?') => self.dialog = Some(Dialog::Help),
             _ => {}
@@ -2088,7 +2087,10 @@ impl App {
     /// How many lines one page of the list moves.
     fn list_page(&self) -> isize {
         let (_, rows) = self.size;
-        (rows as isize - 7 - self.usage.len() as isize).max(1)
+        let page = usize::from(rows)
+            .saturating_sub(7 + self.usage.len())
+            .max(1);
+        isize::try_from(page).unwrap_or(isize::MAX)
     }
 
     /// Measures the tokens of the session under the cursor.
@@ -2152,7 +2154,7 @@ impl App {
         };
         let busy = self.pane_state(&self.panes[index]).live();
         if busy && self.catchup_pending.as_deref() != Some(row.id.as_str()) {
-            self.catchup_pending = Some(row.id.clone());
+            self.catchup_pending = Some(row.id);
             self.notice =
                 Some("The session is busy. Press c again to send the catch-up anyway.".to_string());
             return;
@@ -2324,9 +2326,14 @@ impl App {
 
     /// Moves the focus to the next or the previous open pane.
     fn cycle(&mut self, step: isize) {
-        let count = self.panes.len() as isize;
+        let count = self.panes.len();
         if count >= 2 {
-            let next = (self.current as isize + step).rem_euclid(count) as usize;
+            let turn = step.unsigned_abs() % count;
+            let next = if step >= 0 {
+                (self.current + turn) % count
+            } else {
+                (self.current + count - turn) % count
+            };
             self.switch(next);
         }
     }
@@ -2471,8 +2478,8 @@ impl App {
             Picked::Back => Some(form.clone()),
             Picked::Home(folder) => {
                 self.make_home(&folder);
-                picker.home = self.start_home.clone();
-                form.home = self.start_home.clone();
+                picker.home.clone_from(&self.start_home);
+                form.home.clone_from(&self.start_home);
                 self.bind_login(form);
                 None
             }
@@ -2665,7 +2672,7 @@ impl App {
                     match keys::shortcut(key).code {
                         KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
                         KeyCode::Down | KeyCode::Char('j') => {
-                            *selected = (*selected + 1).min(dialog::TOPIC_MENU.len() - 1)
+                            *selected = (*selected + 1).min(dialog::TOPIC_MENU.len() - 1);
                         }
                         KeyCode::Char('q') => return,
                         KeyCode::Enter | KeyCode::Char(' ') => {
@@ -2748,7 +2755,7 @@ impl App {
             } => match keys::shortcut(key).code {
                 KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
                 KeyCode::Down | KeyCode::Char('j') => {
-                    *selected = (*selected + 1).min(names.len().saturating_sub(1))
+                    *selected = (*selected + 1).min(names.len().saturating_sub(1));
                 }
                 KeyCode::Enter => {
                     if let Some(name) = names.get(*selected) {
@@ -2766,7 +2773,7 @@ impl App {
             } => match keys::shortcut(key).code {
                 KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
                 KeyCode::Down | KeyCode::Char('j') => {
-                    *selected = (*selected + 1).min(rows.len().saturating_sub(1))
+                    *selected = (*selected + 1).min(rows.len().saturating_sub(1));
                 }
                 KeyCode::Char('w') => {
                     *week = !*week;
@@ -2795,7 +2802,7 @@ impl App {
             Dialog::Links { links, selected } => match keys::shortcut(key).code {
                 KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
                 KeyCode::Down | KeyCode::Char('j') => {
-                    *selected = (*selected + 1).min(links.len().saturating_sub(1))
+                    *selected = (*selected + 1).min(links.len().saturating_sub(1));
                 }
                 KeyCode::Enter => {
                     if let Some(link) = links.get(*selected) {
@@ -2899,7 +2906,7 @@ impl App {
                 }
                 KeyCode::Enter => {
                     if let Some(choice) = self.welcome_folders(view).get(view.selected) {
-                        self.folder = choice.clone();
+                        self.folder.clone_from(choice);
                         self.relist();
                     }
                     return;
@@ -3015,7 +3022,7 @@ impl App {
                 KeyCode::Char('q') => return true,
                 KeyCode::Up | KeyCode::Char('k') => view.selected = view.selected.saturating_sub(1),
                 KeyCode::Down | KeyCode::Char('j') => {
-                    view.selected = (view.selected + 1).min(rows.len().saturating_sub(1))
+                    view.selected = (view.selected + 1).min(rows.len().saturating_sub(1));
                 }
                 KeyCode::Char('a') => {
                     let agent = rows
@@ -3034,7 +3041,7 @@ impl App {
                         let forgotten = self.sources.forget_account(row.agent, &row.name);
                         if forgotten.is_ok() {
                             self.change_state(|state| {
-                                state.move_folder_logins(row.agent.as_str(), &row.name, None)
+                                state.move_folder_logins(row.agent.as_str(), &row.name, None);
                             });
                         }
                         self.notice = Some(match forgotten {
@@ -3055,7 +3062,8 @@ impl App {
                     }
                 }
                 KeyCode::Char('x') => {
-                    self.notice = Some("The login on this machine cannot be forgotten.".to_string())
+                    self.notice =
+                        Some("The login on this machine cannot be forgotten.".to_string());
                 }
                 KeyCode::Enter => {
                     if let Some(row) = rows.get(view.selected) {
@@ -3088,7 +3096,7 @@ impl App {
                         let (agent, name) = (row.agent, row.name.clone());
                         let mut bound = false;
                         self.change_state(|state| {
-                            bound = state.toggle_folder_login(agent.as_str(), &folder, &name)
+                            bound = state.toggle_folder_login(agent.as_str(), &folder, &name);
                         });
                         let place = show_folder(Some(&folder));
                         self.notice = Some(if bound {
@@ -3113,15 +3121,11 @@ impl App {
                             .checked
                             .take()
                             .filter(|(agent, name, _)| *agent == row.agent && *name == row.name);
-                        match checked {
-                            Some((_, _, fingerprint)) => {
-                                self.change_selected(view, &rows, AccountChange::Bind(fingerprint));
-                            }
-                            None => {
-                                self.sources.check_login(row.agent, &row.name);
-                                self.notice =
-                                    Some(format!("Checking the login of `{}`…", row.name));
-                            }
+                        if let Some((_, _, fingerprint)) = checked {
+                            self.change_selected(view, &rows, AccountChange::Bind(fingerprint));
+                        } else {
+                            self.sources.check_login(row.agent, &row.name);
+                            self.notice = Some(format!("Checking the login of `{}`…", row.name));
                         }
                     }
                 }
@@ -3155,7 +3159,7 @@ impl App {
                     if let Some(row) = rows.get(view.selected).filter(|_| renamed) {
                         let said = self.notice.take();
                         self.change_state(|state| {
-                            state.move_folder_logins(row.agent.as_str(), &row.name, Some(&new))
+                            state.move_folder_logins(row.agent.as_str(), &row.name, Some(&new));
                         });
                         self.notice = self.notice.take().or(said);
                     }
@@ -3285,7 +3289,7 @@ impl App {
                 label: label.clone(),
             });
         }
-        let handoff = form.handoff_of.clone();
+        let handoff = form.handoff_of;
         let artifact = prepared
             .as_ref()
             .map(|prepared| prepared.artifact.clone())
@@ -3436,28 +3440,27 @@ pub fn state_of(pane: &OpenPane, usage: Option<&Usage>, now: DateTime<Utc>) -> R
         Err(()) => return RowState::Working,
         Ok(None) => {}
     }
-    match reported(pane) {
-        Some(status) => RowState::from_turn(status),
-        None => {
-            use crate::term::turn_status::TurnStatus;
-            match pane.turn.as_ref().and_then(|turn| turn.status()) {
-                Some(TurnStatus::Working) => return RowState::Working,
-                Some(TurnStatus::Completed) | Some(TurnStatus::Idle) => return RowState::Idle,
-                Some(TurnStatus::Limited) | None => {}
+    if let Some(status) = reported(pane) {
+        RowState::from_turn(status)
+    } else {
+        use crate::term::turn_status::TurnStatus;
+        match pane.turn.as_ref().and_then(|reader| reader.status()) {
+            Some(TurnStatus::Working) => return RowState::Working,
+            Some(TurnStatus::Completed | TurnStatus::Idle) => return RowState::Idle,
+            Some(TurnStatus::Limited) | None => {}
+        }
+        let screen = pane.pty.screen_status();
+        if screen.blocked {
+            RowState::NeedsYou
+        } else if screen.busy {
+            RowState::Working
+        } else if screen.limited {
+            RowState::Limit {
+                resets_at: None,
+                auto: false,
             }
-            let screen = pane.pty.screen_status();
-            if screen.blocked {
-                RowState::NeedsYou
-            } else if screen.busy {
-                RowState::Working
-            } else if screen.limited {
-                RowState::Limit {
-                    resets_at: None,
-                    auto: false,
-                }
-            } else {
-                RowState::Idle
-            }
+        } else {
+            RowState::Idle
         }
     }
 }

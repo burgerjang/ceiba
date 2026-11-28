@@ -111,7 +111,7 @@ pub fn lock_exclusive_within(path: &Path, wait: std::time::Duration) -> io::Resu
         }
         let error = io::Error::last_os_error();
         match error.kind() {
-            io::ErrorKind::Interrupted => continue,
+            io::ErrorKind::Interrupted => {}
             io::ErrorKind::WouldBlock if started.elapsed() < wait => std::thread::sleep(LOCK_RETRY),
             io::ErrorKind::WouldBlock => {
                 return Err(io::Error::new(
@@ -182,7 +182,8 @@ pub fn tighten(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
 
@@ -297,7 +298,7 @@ mod tests {
 
         let err = open_private(&link, true).unwrap_err();
         assert!(
-            matches!(err.raw_os_error(), Some(libc::ELOOP) | Some(libc::EMLINK)),
+            matches!(err.raw_os_error(), Some(libc::ELOOP | libc::EMLINK)),
             "expected the open to refuse the symlink, got {err:?}"
         );
         let _ = fs::remove_dir_all(&dir);

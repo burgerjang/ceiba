@@ -507,6 +507,7 @@ fn codex_uuid_from_filename(path: &Path) -> Option<String> {
 mod tests {
     use super::*;
     use crate::sessions::transcript::METADATA_TAIL_BYTES;
+    use std::fmt::Write as _;
 
     #[test]
     fn the_last_turn_context_names_the_model_and_effort() {
@@ -584,7 +585,7 @@ mod tests {
         for (lines, expected) in [
             (vec![meta.to_string(), note.clone()], "handoff from claude"),
             (
-                vec![meta.to_string(), note.clone(), user("Do the eu1 work")],
+                vec![meta.to_string(), note, user("Do the eu1 work")],
                 "Do the eu1 work",
             ),
             (
@@ -595,7 +596,7 @@ mod tests {
                 "Explain the handoff from claude to codex",
             ),
         ] {
-            std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+            std::fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
             for session in [
                 parse_codex_metadata(&path).unwrap().unwrap(),
                 parse_codex_file(&path, &Scope::Global).unwrap(),
@@ -663,19 +664,19 @@ mod tests {
                     "type":"input_text","text":"Slack posting task: announce the Atlantis version change"
                 }]}
             });
-            transcript.push_str(&format!("{task}\n"));
+            let _ = writeln!(transcript, "{task}");
             let later = serde_json::json!({
                 "type":"response_item","timestamp":"2026-01-01T00:02:00Z",
                 "payload":{"type":"message","role":"user","content":[{"text":"A later task"}]}
             });
-            transcript.push_str(&format!("{later}\n"));
+            let _ = writeln!(transcript, "{later}");
             let output = serde_json::json!({
                 "type":"response_item","timestamp":"2026-01-01T00:03:00Z",
                 "payload":{"type":"message","role":"assistant","content":[{
                     "text":"output".repeat(150_000)
                 }]}
             });
-            transcript.push_str(&format!("{output}\n"));
+            let _ = writeln!(transcript, "{output}");
             std::fs::write(&path, &transcript).unwrap();
             let metadata = parse_codex_metadata(&path).unwrap().unwrap();
             assert_eq!(
@@ -1010,17 +1011,17 @@ mod tests {
     #[test]
     fn codex_usage_reads_all_fields() {
         let info = serde_json::json!({
-            "input_tokens": 1044194,
-            "cached_input_tokens": 965120,
+            "input_tokens": 1_044_194,
+            "cached_input_tokens": 965_120,
             "output_tokens": 10017,
-            "total_tokens": 1054211
+            "total_tokens": 1_054_211
         });
         let u = codex_usage(&info);
-        assert_eq!(u.input, 1044194);
-        assert_eq!(u.cached, 965120);
+        assert_eq!(u.input, 1_044_194);
+        assert_eq!(u.cached, 965_120);
         assert_eq!(u.output, 10017);
-        assert_eq!(u.total, 1054211);
-        assert_eq!(u.fresh(), 1054211 - 965120);
+        assert_eq!(u.total, 1_054_211);
+        assert_eq!(u.fresh(), 1_054_211 - 965_120);
     }
 
     #[test]

@@ -26,7 +26,7 @@ pub fn scan_roots(scope: &Scope, roots: &[SessionRoot]) -> Vec<Session> {
     discovery::scan_roots(&STORES, scope, roots)
 }
 
-/// Set last_active to file mtime, refresh human prompt time and sort; token totals stay.
+/// Set `last_active` to file mtime, refresh human prompt time and sort; token totals stay.
 pub fn refresh_activity(sessions: &mut [Session]) {
     discovery::refresh_activity(&STORES, sessions);
 }
@@ -85,7 +85,7 @@ mod tests {
             started_at: None,
             last_active: None,
             last_prompt_at: None,
-            tokens: Default::default(),
+            tokens: ceiba_core::TokenUsage::default(),
             title: "s".to_string(),
             archived: false,
             is_subagent: false,

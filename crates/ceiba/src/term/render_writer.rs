@@ -7,6 +7,10 @@ use std::time::{Duration, Instant};
 /// How long `drain` waits for the writer thread; the bound keeps a stuck terminal from hanging process exit.
 const DRAIN_TIMEOUT: Duration = Duration::from_millis(300);
 
+/// Why the mailbox lock is never poisoned: no code that holds it can panic.
+const UNPOISONED: &str =
+    "the mailbox lock is held only to move bytes and flags, which cannot panic";
+
 struct MailboxState {
     pending: Vec<u8>,
     /// True from the moment the writer thread takes a frame until its write ends; an empty `pending` alone does not mean "written".
@@ -39,9 +43,9 @@ impl RenderWriter {
             .name("ceiba-render-writer".into())
             .spawn(move || loop {
                 let frame = {
-                    let mut guard = worker.state.lock().unwrap();
+                    let mut guard = worker.state.lock().expect(UNPOISONED);
                     while guard.pending.is_empty() {
-                        guard = worker.cvar.wait(guard).unwrap();
+                        guard = worker.cvar.wait(guard).expect(UNPOISONED);
                     }
                     guard.writing = true;
                     std::mem::take(&mut guard.pending)
@@ -49,7 +53,7 @@ impl RenderWriter {
                 let ok = stdout.write_all(&frame).is_ok() && stdout.flush().is_ok();
                 {
                     // `writing` is cleared on the error path too, so `drain` returns at once after the writer thread died.
-                    let mut guard = worker.state.lock().unwrap();
+                    let mut guard = worker.state.lock().expect(UNPOISONED);
                     guard.writing = false;
                     worker.cvar.notify_all();
                 }
@@ -66,7 +70,7 @@ impl RenderWriter {
         if frame.is_empty() {
             return;
         }
-        let mut guard = self.mailbox.state.lock().unwrap();
+        let mut guard = self.mailbox.state.lock().expect(UNPOISONED);
         if guard.pending.is_empty() {
             guard.pending = frame;
         } else {
@@ -78,13 +82,17 @@ impl RenderWriter {
     /// Wait until every frame handed over so far reached the terminal or `DRAIN_TIMEOUT` passed; true when nothing is left.
     fn drain(&self) -> bool {
         let deadline = Instant::now() + DRAIN_TIMEOUT;
-        let mut guard = self.mailbox.state.lock().unwrap();
+        let mut guard = self.mailbox.state.lock().expect(UNPOISONED);
         while !guard.pending.is_empty() || guard.writing {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 break;
             }
-            let (next_guard, _timeout) = self.mailbox.cvar.wait_timeout(guard, remaining).unwrap();
+            let (next_guard, _timeout) = self
+                .mailbox
+                .cvar
+                .wait_timeout(guard, remaining)
+                .expect(UNPOISONED);
             guard = next_guard;
         }
         // The state is read again here: a wakeup at the deadline can report a timeout although the writer caught up.
@@ -143,7 +151,7 @@ mod tests {
 
     impl Write for RecordingSink {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
+            self.0.lock().expect(UNPOISONED).extend_from_slice(buf);
             Ok(buf.len())
         }
         fn flush(&mut self) -> io::Result<()> {
@@ -154,7 +162,7 @@ mod tests {
     fn wait_for(recorded: &Arc<Mutex<Vec<u8>>>, expected: &[u8]) -> bool {
         let deadline = Instant::now() + Duration::from_secs(1);
         while Instant::now() < deadline {
-            if recorded.lock().unwrap().as_slice() == expected {
+            if recorded.lock().expect(UNPOISONED).as_slice() == expected {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -169,7 +177,7 @@ mod tests {
 
         sink.write_all(b"hello frame").unwrap();
         // Nothing reaches the terminal before the flush.
-        assert!(recorded.lock().unwrap().is_empty());
+        assert!(recorded.lock().expect(UNPOISONED).is_empty());
 
         sink.flush().unwrap();
         assert!(wait_for(&recorded, b"hello frame"));
@@ -186,17 +194,20 @@ mod tests {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             {
                 let (lock, cvar) = &*self.started;
-                *lock.lock().unwrap() = true;
+                *lock.lock().expect(UNPOISONED) = true;
                 cvar.notify_all();
             }
             {
                 let (lock, cvar) = &*self.gate;
-                let mut opened = lock.lock().unwrap();
+                let mut opened = lock.lock().expect(UNPOISONED);
                 while !*opened {
                     opened = cvar.wait(opened).unwrap();
                 }
             }
-            self.recorded.lock().unwrap().extend_from_slice(buf);
+            self.recorded
+                .lock()
+                .expect(UNPOISONED)
+                .extend_from_slice(buf);
             Ok(buf.len())
         }
         fn flush(&mut self) -> io::Result<()> {
@@ -207,7 +218,7 @@ mod tests {
     /// Block until the writer thread is inside the gated write of the first frame.
     fn wait_until_writing(started: &Arc<(Mutex<bool>, Condvar)>) {
         let (lock, cvar) = &**started;
-        let mut s = lock.lock().unwrap();
+        let mut s = lock.lock().expect(UNPOISONED);
         let deadline = Instant::now() + Duration::from_secs(1);
         while !*s && Instant::now() < deadline {
             let (guard, _) = cvar.wait_timeout(s, Duration::from_millis(50)).unwrap();
@@ -218,7 +229,7 @@ mod tests {
 
     fn open(gate: &Arc<(Mutex<bool>, Condvar)>) {
         let (lock, cvar) = &**gate;
-        *lock.lock().unwrap() = true;
+        *lock.lock().expect(UNPOISONED) = true;
         cvar.notify_all();
     }
 
@@ -282,7 +293,7 @@ mod tests {
             drained.join().unwrap(),
             "drain() should report success once the writer catches up"
         );
-        assert_eq!(*recorded.lock().unwrap(), b"frame1");
+        assert_eq!(*recorded.lock().expect(UNPOISONED), b"frame1");
     }
 
     #[test]

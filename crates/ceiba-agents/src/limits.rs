@@ -225,8 +225,7 @@ pub fn save_quota_cache(root: &Path, rows: &[QuotaRow], build: &str) {
     let stored = load_quota_cache(root, build);
     let (stored_rows, stored_at) = stored
         .as_ref()
-        .map(|(rows, at)| (rows.as_slice(), Some(*at)))
-        .unwrap_or((&[], None));
+        .map_or((&[][..], None), |(rows, at)| (rows.as_slice(), Some(*at)));
     let (rows, used_cache) = merge_with_last_good(rows, stored_rows);
     let now = chrono::Utc::now().timestamp();
     let cache = QuotaCache {
@@ -458,7 +457,7 @@ pub(crate) fn account_quota_rows_with(
             profile = reading.profile;
         }
         (Slot::Inherited, Agent::Codex) => {
-            limits.codex = crate::codex::limits::codex_limits(fallback_home)
+            limits.codex = crate::codex::limits::codex_limits(fallback_home);
         }
         // `CLAUDE_CONFIG_DIR` replaces `~/.claude`, so the slot is that directory itself.
         (Slot::Isolated { path }, Agent::Claude) => {
@@ -467,7 +466,7 @@ pub(crate) fn account_quota_rows_with(
             profile = reading.profile;
         }
         (Slot::Isolated { path }, Agent::Codex) => {
-            limits.codex = crate::codex::limits::codex_limits_in(path)
+            limits.codex = crate::codex::limits::codex_limits_in(path);
         }
     }
     let identity = limits
@@ -579,9 +578,11 @@ pub(crate) fn run(
     struct Child(std::process::Child);
     impl Drop for Child {
         fn drop(&mut self) {
-            // SAFETY: the group id is the child's own pid, and SIGKILL to a gone group is harmless.
-            unsafe {
-                libc::killpg(self.0.id() as libc::pid_t, libc::SIGKILL);
+            if let Ok(group) = libc::pid_t::try_from(self.0.id()) {
+                // SAFETY: the group id is the child's own pid, and SIGKILL to a gone group is harmless.
+                unsafe {
+                    libc::killpg(group, libc::SIGKILL);
+                }
             }
             let _ = self.0.wait();
         }
@@ -610,7 +611,7 @@ pub(crate) fn run(
                     }
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(false),
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(_) => return Err(temporary()),
             }
         }
@@ -671,9 +672,10 @@ pub(crate) fn run(
                     stderr: Vec::new(),
                 });
             }
+            let group = libc::pid_t::try_from(child.0.id()).expect("a process ID fits pid_t");
             // SAFETY: the group id is the child's own pid; a wrapper may exit while descendants hold the pipes.
             unsafe {
-                libc::killpg(child.0.id() as libc::pid_t, libc::SIGKILL);
+                libc::killpg(group, libc::SIGKILL);
             }
         }
         std::thread::sleep(
@@ -839,7 +841,7 @@ mod tests {
         );
         let limits = Limits {
             claude: Err(error.clone()),
-            codex: Ok(Default::default()),
+            codex: Ok(CodexLimits::default()),
         };
         assert!(
             limits.network_rate_limited(),
@@ -891,7 +893,7 @@ mod tests {
         save_quota_cache(home, &[], BUILD);
         assert_eq!(
             load_quota_cache(home, BUILD).map(|(rows, _)| rows),
-            Some(rows.clone()),
+            Some(rows),
             "an empty save must not erase the last real reading"
         );
         let refused = QuotaRow::reason(
@@ -971,7 +973,7 @@ mod tests {
                 "limit": "2500",
                 "used": "2500.1157455444336",
                 "remainingPercent": 0,
-                "resetsAt": 1790812800
+                "resetsAt": 1_790_812_800
             },
             "planType": "business",
             "rateLimitReachedType": "workspace_member_usage_limit_reached",
@@ -993,7 +995,7 @@ mod tests {
         assert_eq!(rows[0].detail, "workspace limit reached · 2500/2500");
         assert_eq!(
             rows[0].resets.as_deref(),
-            epoch_label_date_time(1790812800).as_deref()
+            epoch_label_date_time(1_790_812_800).as_deref()
         );
         assert!(
             limits.summary_lines()[1].contains("workspace limit reached"),
@@ -1046,8 +1048,8 @@ fn provider_fetches_overlap_so_a_slow_probe_does_not_starve_the_other() {
 
     let active = Arc::new(AtomicUsize::new(0));
     let peak = Arc::new(AtomicUsize::new(0));
-    let claude_probe = (active.clone(), peak.clone());
-    let codex_probe = (active, peak.clone());
+    let claude_probe = (Arc::clone(&active), Arc::clone(&peak));
+    let codex_probe = (active, Arc::clone(&peak));
 
     let _ = fetch_parallel(
         move || {
@@ -1281,10 +1283,7 @@ mod display_order_tests {
             row(Agent::Codex, "second", "codex weekly"),
             row(Agent::Codex, "default", "codex weekly"),
         ];
-        order_for_display(&mut rows, |agent| match agent {
-            Agent::Codex => "default".to_string(),
-            Agent::Claude => "default".to_string(),
-        });
+        order_for_display(&mut rows, |_| "default".to_string());
         let order: Vec<_> = rows.iter().map(|r| (r.agent, r.account.as_str())).collect();
         assert_eq!(
             order,

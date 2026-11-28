@@ -1,5 +1,6 @@
 //! The status line of a Claude Code session: the login's own status line command when it has one, else the model and a context bar.
 
+use std::fmt::Write as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -53,7 +54,7 @@ fn run_command(command: &str, input: &[u8]) -> Option<String> {
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) if started.elapsed() < OWN_COMMAND_TIMEOUT => {
-                std::thread::sleep(Duration::from_millis(20))
+                std::thread::sleep(Duration::from_millis(20));
             }
             _ => {
                 let _ = child.kill();
@@ -85,11 +86,12 @@ pub fn line(input: &[u8]) -> String {
             70..=84 => "33",
             _ => "31",
         };
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             " \x1b[{color}m{}{}\x1b[0m {percent}%",
             "█".repeat(filled),
             "░".repeat(BAR_CELLS - filled)
-        ));
+        );
     }
     out
 }

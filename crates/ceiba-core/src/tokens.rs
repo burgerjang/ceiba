@@ -53,6 +53,10 @@ pub fn apportion(parts: &[u64], cells: usize) -> Vec<usize> {
         .iter()
         .map(|p| *p as f64 / sum as f64 * cells as f64)
         .collect();
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "every share is a non-negative part of cells"
+    )]
     let mut out: Vec<usize> = exact.iter().map(|e| *e as usize).collect();
     let mut order: Vec<usize> = (0..parts.len()).collect();
     order.sort_by(|a, b| {

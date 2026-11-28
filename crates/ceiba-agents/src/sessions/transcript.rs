@@ -264,7 +264,7 @@ pub(crate) fn extract_intent(raw: &str) -> String {
     clean_title(raw)
 }
 
-/// The CLI that a hand-off note names as its source, when `text` is the note that Ceiba, or MindPlayer before it, pastes as the first prompt of a hand-off. Such a note says nothing about the task, so it is no title.
+/// The CLI that a hand-off note names as its source, when `text` is the note that Ceiba, or `MindPlayer` before it, pastes as the first prompt of a hand-off. Such a note says nothing about the task, so it is no title.
 pub(crate) fn handoff_source(text: &str) -> Option<String> {
     let text = text.trim_start();
     let text = match text.strip_prefix("<pasted_content") {

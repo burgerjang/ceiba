@@ -380,10 +380,9 @@ fn parse_claude_file_mode(
         handoff = source.or(handoff);
     }
     let prompt_title = match (handoff, title, ai_title) {
-        (Some(_), _, Some(generated)) => generated,
+        (Some(_), _, Some(generated)) | (None, None, Some(generated)) => generated,
         (_, Some(title), _) => title,
         (Some(source), None, None) => format!("handoff from {source}"),
-        (None, None, Some(generated)) => generated,
         (None, None, None) if complete => "(empty)".to_string(),
         (None, None, None) => "(unknown title)".to_string(),
     };
@@ -618,7 +617,7 @@ mod tests {
     fn title_of(lines: &[String]) -> String {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("s.jsonl");
-        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        std::fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
         parse_claude_file_mode(&path, None, ParseMode::Metadata)
             .unwrap()
             .unwrap()
@@ -769,7 +768,8 @@ mod tests {
         ]
         .iter()
         .map(|record| format!("{record}\n"))
-        .collect::<String>();
+        .collect::<Vec<_>>()
+        .concat();
         std::fs::write(&path, text).unwrap();
         let session = parse_claude_file_mode(&path, None, ParseMode::Full)
             .unwrap()

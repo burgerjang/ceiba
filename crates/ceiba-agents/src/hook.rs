@@ -102,7 +102,7 @@ pub fn decode(agent: Agent, name: &str, stdin: &[u8]) -> Result<Event, String> {
         cwd: text("cwd").unwrap_or_default(),
         transcript_path: text("transcript_path"),
     };
-    let call = |common: &Common| -> ToolCall {
+    let call = |common: &Common<'_>| -> ToolCall {
         let (tool, input) = common.tool();
         cli(agent).tool_call(tool, input)
     };

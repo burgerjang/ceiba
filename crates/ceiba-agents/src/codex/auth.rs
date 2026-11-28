@@ -1,4 +1,4 @@
-//! Which ChatGPT account a `CODEX_HOME` is signed in to, read from the app-server's `account/read`.
+//! Which `ChatGPT` account a `CODEX_HOME` is signed in to, read from the app-server's `account/read`.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
@@ -99,7 +99,8 @@ pub(crate) fn codex_identity_fingerprint(workspace: &str, email: &str) -> String
     format!("codex-user-{:016x}", hash.finish())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod codex_auth_probe_tests {
     use super::*;
     use crate::codex::limits::tests::{fake_codex, fake_codex_script};
@@ -572,7 +573,7 @@ done
         assert_eq!(rows[1].used_percent, Some(65.0));
         assert_eq!(rows[2].detail, "same login as kr");
 
-        let mut another_workspace = response.clone();
+        let mut another_workspace = response;
         another_workspace["result"]["accountId"] = "workspace-other".into();
         let other =
             codex_limits_from_exchange(&another_workspace, Some(&account("one@example.com")))

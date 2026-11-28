@@ -31,8 +31,7 @@ pub fn turn_line(line: &str) -> Line {
             let texts: Vec<String> = payload
                 .get("content")
                 .and_then(Value::as_array)
-                .map(Vec::as_slice)
-                .unwrap_or(&[])
+                .map_or(&[][..], Vec::as_slice)
                 .iter()
                 .filter(|block| text(block, "type") == "output_text")
                 .map(|block| text(block, "text"))

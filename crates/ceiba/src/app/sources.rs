@@ -1,6 +1,7 @@
 //! The real sources of the screen: the session stores of every account, the usage probes and the launch commands.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -136,9 +137,10 @@ impl DiskSources {
             .accounts
             .iter()
             .filter(|account| account.provider == agent);
-        match name.is_empty() {
-            true => candidates.next(),
-            false => candidates.find(|account| account.name == name),
+        if name.is_empty() {
+            candidates.next()
+        } else {
+            candidates.find(|account| account.name == name)
         }
     }
 
@@ -186,9 +188,9 @@ impl DiskSources {
 
     fn meter(&self) -> Meter {
         Meter {
-            measured: self.measured.clone(),
-            work: self.measuring.clone(),
-            fresh: self.fresh.clone(),
+            measured: Arc::clone(&self.measured),
+            work: Arc::clone(&self.measuring),
+            fresh: Arc::clone(&self.fresh),
         }
     }
 
@@ -235,8 +237,8 @@ impl DiskSources {
         *reading = true;
         let (user_home, target, flag) = (
             self.user_home.clone(),
-            self.usage.clone(),
-            self.reading.clone(),
+            Arc::clone(&self.usage),
+            Arc::clone(&self.reading),
         );
         std::thread::spawn(move || {
             let fresh: Vec<(&Account, Vec<QuotaRow>)> = accounts
@@ -544,7 +546,7 @@ impl Sources for DiskSources {
         }
         *running = true;
         let (home, user_home) = (self.home.clone(), self.user_home.clone());
-        let (slot, flag) = (self.scanned.clone(), self.scanning.clone());
+        let (slot, flag) = (Arc::clone(&self.scanned), Arc::clone(&self.scanning));
         std::thread::spawn(move || {
             let found = scan_now(&home, &user_home);
             if let Ok(mut slot) = slot.lock() {
@@ -828,7 +830,7 @@ impl Sources for DiskSources {
                         agent.as_str()
                     )));
                 }
-                self.accounts[index].name = new.clone();
+                self.accounts[index].name.clone_from(&new);
                 format!("Renamed `{name}` to `{new}`. Its folder stays where it is.")
             }
             AccountChange::MakePrimary => {
@@ -851,9 +853,10 @@ impl Sources for DiskSources {
             AccountChange::ToggleDisabled => {
                 let account = &mut self.accounts[index];
                 account.disabled = !account.disabled;
-                match account.disabled {
-                    true => format!("`{name}` is off. New sessions do not use it."),
-                    false => format!("`{name}` is on again."),
+                if account.disabled {
+                    format!("`{name}` is off. New sessions do not use it.")
+                } else {
+                    format!("`{name}` is on again.")
                 }
             }
             AccountChange::Bind(fingerprint) => {
@@ -864,7 +867,7 @@ impl Sources for DiskSources {
         self.save_edit(base)?;
         if let Some(new) = renamed {
             if let Err(error) = self.rename_usage(agent, name, &new) {
-                message.push_str(&format!(" Its usage reading could not follow: {error}."));
+                let _ = write!(message, " Its usage reading could not follow: {error}.");
             }
         }
         Ok(message)
@@ -874,7 +877,7 @@ impl Sources for DiskSources {
         let Some(account) = self.account(agent, name).cloned() else {
             return;
         };
-        let (slot, user_home) = (self.login_check.clone(), self.user_home.clone());
+        let (slot, user_home) = (Arc::clone(&self.login_check), self.user_home.clone());
         std::thread::spawn(move || {
             let found = match agent {
                 Agent::Claude => {
@@ -982,7 +985,7 @@ mod tests {
             provider: agent,
             name: name.to_string(),
             slot: Slot::Inherited,
-            role: Default::default(),
+            role: Role::default(),
             disabled: false,
             codex_identity: None,
             claude_identity: None,
@@ -1034,7 +1037,7 @@ mod tests {
             &[row("claude wk", Some(9.0))],
         );
         assert_eq!(
-            (short.five_hour, short.week, short.missing.clone()),
+            (short.five_hour, short.week, short.missing),
             (None, Some(9.0), None)
         );
         let credits = usage_of(
@@ -1053,7 +1056,7 @@ mod tests {
         spent.blocked = true;
         let usage = usage_of(&account(Agent::Codex, "work"), &[spent]);
         assert_eq!(
-            (usage.week, usage.blocked, usage.missing.clone()),
+            (usage.week, usage.blocked, usage.missing),
             (Some(100.0), true, None)
         );
         let mut bare = row("codex", None);
@@ -1196,7 +1199,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let data = dir.path().join("data");
         let mut sources = DiskSources::new(
-            data.clone(),
+            data,
             PathBuf::from("/bin/ceiba"),
             vec![dir.path().join("no-pack")],
         );
@@ -1292,7 +1295,7 @@ mod tests {
             PathBuf::from("/bin/ceiba"),
             vec![dir.path().join("no-pack")],
         );
-        sources.user_home = user_home.clone();
+        sources.user_home = user_home;
         let name = sources.add_account(Agent::Codex, "").expect("a new login");
         let home = sources
             .accounts
@@ -1325,7 +1328,7 @@ mod measure_tests {
             started_at: None,
             last_active: None,
             last_prompt_at: None,
-            tokens: Default::default(),
+            tokens: ceiba_core::TokenUsage::default(),
             title: id.to_string(),
             archived: false,
             is_subagent: false,

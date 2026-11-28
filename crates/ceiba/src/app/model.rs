@@ -256,7 +256,7 @@ pub fn session_title(state: &State, session: &Session) -> String {
         .map_or_else(|| session.title.clone(), str::to_string)
 }
 
-fn row(session: &Session, inputs: &Inputs, pane: Option<&PaneLine>) -> Row {
+fn row(session: &Session, inputs: &Inputs<'_>, pane: Option<&PaneLine>) -> Row {
     let status = inputs.statuses.get(&session.id);
     let open = pane.is_some();
     let title = session_title(inputs.state, session);
@@ -304,7 +304,7 @@ fn topic_of(state: &State, id: &str) -> Option<String> {
 }
 
 /// The row of an open pane whose session the list has not read yet: what the pane itself knows.
-fn pane_row(pane: &PaneLine, inputs: &Inputs) -> Row {
+fn pane_row(pane: &PaneLine, inputs: &Inputs<'_>) -> Row {
     let id = pane.session_id.clone().unwrap_or_default();
     let status = inputs.statuses.get(&id);
     Row {
@@ -375,7 +375,7 @@ fn chain(rows: Vec<Row>, state: &State) -> Vec<Row> {
 }
 
 /// Builds the lines of the list: the open panes first in the navigator's order, then topics, then `recent` and `older`, newest first.
-pub fn listing(sessions: &[Session], inputs: &Inputs) -> Listing {
+pub fn listing(sessions: &[Session], inputs: &Inputs<'_>) -> Listing {
     let protected: HashSet<String> = inputs
         .panes
         .iter()

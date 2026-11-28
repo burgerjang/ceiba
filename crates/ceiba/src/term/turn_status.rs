@@ -87,21 +87,18 @@ impl TurnStatusReader {
 
     /// Read at most one bounded tail chunk and return whether the visible status changed.
     pub fn poll(&mut self) -> bool {
-        let metadata = match fs::metadata(&self.file) {
-            Ok(metadata) => metadata,
-            Err(_) => {
-                let changed = self.status.is_some();
-                let allow_initial_start = self.identity.is_none() && self.allow_initial_start;
-                self.identity = None;
-                self.offset = 0;
-                self.partial.clear();
-                self.status = None;
-                self.limit = None;
-                self.turn_id = None;
-                self.allow_initial_start = allow_initial_start;
-                self.discarding = false;
-                return changed;
-            }
+        let Ok(metadata) = fs::metadata(&self.file) else {
+            let changed = self.status.is_some();
+            let allow_initial_start = self.identity.is_none() && self.allow_initial_start;
+            self.identity = None;
+            self.offset = 0;
+            self.partial.clear();
+            self.status = None;
+            self.limit = None;
+            self.turn_id = None;
+            self.allow_initial_start = allow_initial_start;
+            self.discarding = false;
+            return changed;
         };
         let identity = FileIdentity::from(&metadata);
         if self.identity != Some(identity) || metadata.len() < self.offset {
@@ -159,15 +156,12 @@ impl TurnStatusReader {
         self.turn_id = None;
         self.partial.clear();
         self.discarding = false;
-        match fs::metadata(&self.file) {
-            Ok(metadata) => {
-                self.identity = Some(FileIdentity::from(&metadata));
-                self.offset = metadata.len();
-            }
-            Err(_) => {
-                self.identity = None;
-                self.offset = 0;
-            }
+        if let Ok(metadata) = fs::metadata(&self.file) {
+            self.identity = Some(FileIdentity::from(&metadata));
+            self.offset = metadata.len();
+        } else {
+            self.identity = None;
+            self.offset = 0;
         }
     }
 

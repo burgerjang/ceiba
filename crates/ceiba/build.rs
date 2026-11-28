@@ -1,6 +1,7 @@
 //! Lists the files of the built-in pack so that the binary carries them.
 
 use std::env;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -43,9 +44,7 @@ fn main() {
             .to_string_lossy()
             .into_owned();
         let source = file.to_string_lossy();
-        code.push_str(&format!(
-            "    ({relative:?}, include_bytes!({source:?})),\n"
-        ));
+        let _ = writeln!(code, "    ({relative:?}, include_bytes!({source:?})),");
     }
     code.push_str("];\n");
     let out = env::var("OUT_DIR").expect("cargo sets the output folder");

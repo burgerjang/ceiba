@@ -162,6 +162,7 @@ pub fn acknowledge(state: &mut State, sync: &PeerSync) {
 mod tests {
     use super::*;
     use ceiba_core::{Agent, TokenUsage};
+    use std::fmt::Write as _;
 
     fn session(id: &str, agent: Agent) -> Session {
         Session {
@@ -194,9 +195,10 @@ mod tests {
         let path = dir.join(format!("{id}.jsonl"));
         let mut out = String::new();
         for (role, text) in turns {
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 r#"{{"type":"{role}","message":{{"role":"{role}","content":[{{"type":"text","text":"{text}"}}]}}}}"#
-            ));
+            );
             out.push('\n');
         }
         std::fs::write(&path, out).unwrap();
@@ -335,10 +337,10 @@ mod tests {
         let first = category_deltas(&state, &sessions, "b");
         state.set_sync_mark("b", "a", first[0].new_len);
         let mut extra = std::fs::read_to_string(&path).unwrap();
-        extra.push_str(&format!(
-            "{}\n",
-            r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"BRAVO"}]}}"#
-        ));
+        extra.push_str(
+            r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"BRAVO"}]}}"#,
+        );
+        extra.push('\n');
         std::fs::write(&path, extra).unwrap();
 
         let second = category_deltas(&state, &sessions, "b");

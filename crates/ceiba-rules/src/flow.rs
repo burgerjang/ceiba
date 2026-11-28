@@ -538,6 +538,10 @@ pub struct FlowState {
     pub goal_asked: Option<GoalAsked>,
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes the field by reference"
+)]
 fn is_zero_turn(turn: &u32) -> bool {
     *turn == 0
 }
@@ -1372,7 +1376,7 @@ impl FlowSet {
                         && record.seq > edit.seq
                         && record.groups.contains(group)
                 });
-                let entries = self.groups.get(group).map(Vec::as_slice).unwrap_or(&[]);
+                let entries: &[String] = self.groups.get(group).map_or(&[], Vec::as_slice);
                 let such_as = match entries {
                     [] => String::new(),
                     [first, ..] => format!(", such as `{first}`"),
@@ -1396,7 +1400,7 @@ impl FlowSet {
     }
 
     /// Notes an edit of `absolute` for every proof row that covers the file in the folder of `place`.
-    fn note_proofs(&self, state: &mut FlowState, absolute: &str, place: &Place, now: &str) {
+    fn note_proofs(&self, state: &mut FlowState, absolute: &str, place: &Place<'_>, now: &str) {
         let Some(relative) = inside(absolute, place) else {
             return;
         };
@@ -1493,7 +1497,7 @@ impl FlowSet {
     }
 
     /// What `path` is to the flows: `None` outside the session folder. A document wins over code, and an empty code list makes every other file code.
-    fn file_kind(&self, path: &str, place: &Place) -> Option<FileKind> {
+    fn file_kind(&self, path: &str, place: &Place<'_>) -> Option<FileKind> {
         let relative = inside(path, place)?;
         Some(if matches_inside(&self.docs, relative) {
             FileKind::Doc
@@ -1505,7 +1509,7 @@ impl FlowSet {
     }
 
     /// Records a read of `path` when a stage wants it; returns how many records it added.
-    fn read(&self, state: &mut FlowState, path: &str, place: &Place, now: &str) -> usize {
+    fn read(&self, state: &mut FlowState, path: &str, place: &Place<'_>, now: &str) -> usize {
         let absolute = place.absolute(path);
         let relative = inside(&absolute, place).map(str::to_string);
         if !self.wants_read(&absolute, relative.as_deref()) {
@@ -1518,7 +1522,7 @@ impl FlowSet {
         1
     }
 
-    fn edit(&self, state: &mut FlowState, path: &str, place: &Place, now: &str) -> usize {
+    fn edit(&self, state: &mut FlowState, path: &str, place: &Place<'_>, now: &str) -> usize {
         let absolute = place.absolute(path);
         let kind = self.file_kind(&absolute, place);
         let records = self.record_edit(state, &absolute, kind, now);
@@ -1529,7 +1533,13 @@ impl FlowSet {
     }
 
     /// Records a command that changes files it does not name, such as `patch`: inside the session folder it counts as code.
-    fn edit_unnamed(&self, state: &mut FlowState, text: &str, place: &Place, now: &str) -> usize {
+    fn edit_unnamed(
+        &self,
+        state: &mut FlowState,
+        text: &str,
+        place: &Place<'_>,
+        now: &str,
+    ) -> usize {
         let absolute = place.absolute(text);
         let kind = self.file_kind(&absolute, place).map(|_| FileKind::Code);
         self.record_edit(state, &absolute, kind, now)
@@ -1557,14 +1567,19 @@ impl FlowSet {
         &self,
         state: &FlowState,
         call: &ToolCall,
-        place: &Place,
+        place: &Place<'_>,
     ) -> Option<(String, String)> {
         self.hold_detail(state, call, place)
             .map(|hold| (hold.rule, hold.message))
     }
 
     /// The same refusal as `hold`, with the stage, the refused file and where the stage is defined.
-    pub fn hold_detail(&self, state: &FlowState, call: &ToolCall, place: &Place) -> Option<Hold> {
+    pub fn hold_detail(
+        &self,
+        state: &FlowState,
+        call: &ToolCall,
+        place: &Place<'_>,
+    ) -> Option<Hold> {
         let flows = self.active(state);
         let (flow, stage, source) = flows.iter().find_map(|flow| {
             let progress = flow.progress(state);
@@ -1596,7 +1611,7 @@ impl FlowSet {
     }
 
     /// The first code file that `call` edits, found the way `hold_detail` finds its file; `None` for a call that edits no code file inside the session folder.
-    pub fn code_edit(&self, call: &ToolCall, place: &Place) -> Option<String> {
+    pub fn code_edit(&self, call: &ToolCall, place: &Place<'_>) -> Option<String> {
         written_targets(call, place)
             .into_iter()
             .map(|target| place.absolute(&target))
@@ -1643,13 +1658,13 @@ impl FlowSet {
         &self,
         call: &ToolCall,
         parsed: Option<&Parsed>,
-        place: &Place,
+        place: &Place<'_>,
     ) -> Option<&PlaybookRef> {
         let mut candidates: Vec<String> = Vec::new();
         if call.tool == Tool::Read {
             candidates.extend(call.paths.iter().map(|path| place.absolute(path)));
         }
-        for parsed in parsed.iter() {
+        if let Some(parsed) = &parsed {
             for (simple, folder) in parsed.commands.iter().zip(parsed.folders(place)) {
                 if !reads_files(simple) {
                     continue;
@@ -1680,7 +1695,7 @@ impl FlowSet {
         state: &mut FlowState,
         call: &ToolCall,
         outcome: Outcome,
-        place: &Place,
+        place: &Place<'_>,
         now: &str,
     ) -> Seen {
         let parsed = match (call.tool, call.command.as_deref()) {
@@ -1756,7 +1771,7 @@ impl FlowSet {
         state: &mut FlowState,
         parsed: &Parsed,
         outcome: Outcome,
-        place: &Place,
+        place: &Place<'_>,
         now: &str,
     ) -> usize {
         let mut count = 0;
@@ -1825,7 +1840,7 @@ impl FlowSet {
 }
 
 /// The line that runs `simple` again from the session folder: its words quoted for a shell, after a `cd` when it ran in another folder.
-fn rerun(simple: &Simple, folder: &str, place: &Place) -> String {
+fn rerun(simple: &Simple, folder: &str, place: &Place<'_>) -> String {
     let words: Vec<String> = std::iter::once(&simple.program)
         .chain(&simple.args)
         .map(|word| shell_word(word))
@@ -1853,7 +1868,7 @@ fn shell_word(word: &str) -> String {
 }
 
 /// The files that `call` writes: the paths of a write or an edit, and what the commands of a shell line write.
-fn written_targets(call: &ToolCall, place: &Place) -> Vec<String> {
+fn written_targets(call: &ToolCall, place: &Place<'_>) -> Vec<String> {
     let mut targets: Vec<String> = match call.tool {
         Tool::Write | Tool::Edit => call.paths.clone(),
         _ => Vec::new(),
@@ -1887,7 +1902,7 @@ fn names_a_variable(target: &str) -> bool {
 }
 
 /// The part of the absolute `path` inside the session folder, or `None` when the file is outside it.
-fn inside<'a>(path: &'a str, place: &Place) -> Option<&'a str> {
+fn inside<'a>(path: &'a str, place: &Place<'_>) -> Option<&'a str> {
     let cwd = place.cwd.trim_end_matches('/');
     path.strip_prefix(cwd)?.strip_prefix('/')
 }
@@ -2041,7 +2056,7 @@ fn copied_to(simple: &Simple) -> Vec<String> {
 mod tests {
     use super::*;
 
-    const PLACE: Place = Place {
+    const PLACE: Place<'_> = Place {
         cwd: "/work/app",
         home: Some("/home/jane"),
     };
@@ -3550,7 +3565,7 @@ mod tests {
         let mut set = set();
         set.flows.push(check);
         set.fallback_flow = Some("edit-check".to_string());
-        set.code = code.iter().map(|glob| glob.to_string()).collect();
+        set.code = code.iter().map(ToString::to_string).collect();
         set
     }
 

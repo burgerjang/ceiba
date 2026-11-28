@@ -69,7 +69,7 @@ impl Ceiba {
         let mut reader = pair.master.try_clone_reader().expect("reader");
         let writer = pair.master.take_writer().expect("writer");
         let parser = Arc::new(Mutex::new(vt100::Parser::new(ROWS, COLS, 0)));
-        let feed = parser.clone();
+        let feed = Arc::clone(&parser);
         std::thread::spawn(move || {
             let mut buffer = [0u8; 8192];
             loop {
@@ -172,7 +172,7 @@ impl Ceiba {
                 .map(|col| {
                     screen
                         .cell(row, col)
-                        .map(|cell| cell.contents())
+                        .map(vt100::Cell::contents)
                         .unwrap_or_default()
                 })
                 .collect();
@@ -186,7 +186,7 @@ impl Ceiba {
                     .map(|cell| if cell.is_empty() { " " } else { cell })
                     .collect();
                 if joined.starts_with(needle) {
-                    return screen.cell(row, col as u16).map(|cell| cell.fgcolor());
+                    return screen.cell(row, col as u16).map(vt100::Cell::fgcolor);
                 }
             }
         }

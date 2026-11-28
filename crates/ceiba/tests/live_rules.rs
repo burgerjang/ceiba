@@ -1,4 +1,8 @@
 //! Live tests: start a real Claude Code or Codex session with `ceiba run` and check the four kinds of rules.
+#![expect(
+    clippy::missing_assert_message,
+    reason = "the helpers of an integration test fail the test by panicking"
+)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,4 +1,9 @@
 //! Isolated active/archive contracts. Every source and sidecar lives in a tempdir.
+#![expect(
+    clippy::unwrap_used,
+    clippy::missing_assert_message,
+    reason = "the helpers of an integration test fail the test by panicking"
+)]
 
 use ceiba_agents::sessions;
 use ceiba_core::catalog::CatalogSnapshot;
@@ -461,7 +466,7 @@ fn v3_false_empty_codex_title_is_repaired_and_reused_without_usage_reads() {
     let hydrated = catalog::hydrate(session).unwrap();
     assert_eq!(hydrated.title, session.title);
     assert_eq!(hydrated.tokens, TokenUsage::default());
-    let mut labeled = hydrated.clone();
+    let mut labeled = hydrated;
     state.apply(std::slice::from_mut(&mut labeled));
     assert!(labeled.title.ends_with("My release session"));
     let warm = store.scan(&state);

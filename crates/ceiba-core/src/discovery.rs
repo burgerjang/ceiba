@@ -265,7 +265,7 @@ pub fn sort_by_recency(sessions: &mut [Session]) {
     });
 }
 
-/// Set last_active to file mtime and refresh human prompt time from bounded metadata; token totals stay.
+/// Set `last_active` to file mtime and refresh human prompt time from bounded metadata; token totals stay.
 pub fn refresh_activity(stores: &[&dyn SessionStore], sessions: &mut [Session]) {
     for s in sessions.iter_mut() {
         let modified = std::fs::metadata(&s.file)
@@ -309,7 +309,7 @@ where
         return Vec::new();
     }
     let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
+        .map(std::num::NonZero::get)
         .unwrap_or(4)
         .min(items.len());
     let chunk = items.len().div_ceil(threads);

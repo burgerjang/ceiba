@@ -71,6 +71,7 @@ pub fn seg(text: impl Into<String>, style: Style) -> Seg {
 /// A usage bar of `width` cells for `percent` and the color of its percent.
 pub fn bar(width: usize, percent: f64) -> (Vec<Seg>, Color) {
     let percent = percent.clamp(0.0, 100.0);
+    #[expect(clippy::cast_sign_loss, reason = "percent is clamped to 0..=100 above")]
     let on = ((width as f64) * percent / 100.0).round() as usize;
     let color = bar_color(percent);
     (

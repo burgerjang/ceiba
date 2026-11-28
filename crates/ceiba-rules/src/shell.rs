@@ -144,7 +144,7 @@ impl Parsed {
     }
 
     /// The folder each simple command runs in. A `cd` moves the commands after it only while `&&` joins them at its own depth: after `;`, `||`, a pipe or `&` the `cd` may not have run, so the folder is the one of `place` again. A `cd` whose target the line does not name moves nothing.
-    pub fn folders(&self, place: &Place) -> Vec<String> {
+    pub fn folders(&self, place: &Place<'_>) -> Vec<String> {
         let mut out = Vec::with_capacity(self.commands.len());
         let mut cwd = place.cwd.to_string();
         let mut moved_at = None;
@@ -557,7 +557,7 @@ fn tokens(line: &str, depth: usize, parsed: &mut Parsed) -> Vec<Token> {
                         continue;
                     }
                 } else {
-                    while matches!(chars.get(at + 1), Some('>') | Some('&') | Some('|')) {
+                    while matches!(chars.get(at + 1), Some('>' | '&' | '|')) {
                         at += 1;
                     }
                     let kind = if c == '>' {
@@ -641,7 +641,7 @@ fn heredoc_mark(chars: &[char], start: usize) -> (Heredoc, usize) {
     if strip_tabs {
         at += 1;
     }
-    while matches!(chars.get(at), Some(' ') | Some('\t')) {
+    while matches!(chars.get(at), Some(' ' | '\t')) {
         at += 1;
     }
     let mut mark = String::new();
@@ -836,17 +836,16 @@ fn finish(pending: Pending, link: Link, depth: usize, parsed: &mut Parsed) {
     };
     let rest = &all[start + 1..];
     // A program in the variable of a loop over plain words runs once with each word, so each word is a command of its own.
-    let programs = match dynamic
+    let programs = if let Some(values) = dynamic
         .then(|| resolve_loop(program, &parsed.loops))
         .flatten()
     {
-        Some(values) => values,
-        None => {
-            if *dynamic {
-                parsed.doubt("the command name is a variable or a substitution");
-            }
-            vec![program.clone()]
+        values
+    } else {
+        if *dynamic {
+            parsed.doubt("the command name is a variable or a substitution");
         }
+        vec![program.clone()]
     };
     for program in programs {
         let simple = Simple {
@@ -899,7 +898,7 @@ fn inner_commands(simple: &Simple, rest: &[(String, bool)], depth: usize, parsed
         name if SHELLS.contains(&name) => match shell_script(rest) {
             Script::Text(text) => parse_into(text, depth + 1, parsed),
             Script::Dynamic => {
-                parsed.doubt("a shell runs text that holds a variable or a substitution")
+                parsed.doubt("a shell runs text that holds a variable or a substitution");
             }
             Script::Stdin => parsed.doubt("a shell reads commands from standard input"),
             Script::File => {}

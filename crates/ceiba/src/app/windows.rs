@@ -99,7 +99,7 @@ mod tests {
         let path = file(home, pid);
         let held = Held {
             pid,
-            sessions: sessions.iter().map(|id| id.to_string()).collect(),
+            sessions: sessions.iter().map(ToString::to_string).collect(),
         };
         std::fs::write(&path, serde_json::to_vec(&held).expect("json")).expect("file");
         path

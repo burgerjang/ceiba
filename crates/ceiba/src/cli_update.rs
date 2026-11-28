@@ -230,15 +230,16 @@ fn has_exited(pid: libc::pid_t) -> bool {
     // SAFETY: a zeroed siginfo_t is a valid value for waitid to fill in.
     let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
     let flags = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
-    // SAFETY: `info` outlives the call and `pid` names this process's own child.
-    let peeked = unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, flags) };
+    let id = libc::id_t::try_from(pid).expect("a child's process ID is positive");
+    // SAFETY: `info` outlives the call and `id` names this process's own child.
+    let peeked = unsafe { libc::waitid(libc::P_PID, id, &raw mut info, flags) };
     // SAFETY: waitid filled `info`, or left it zeroed when the child still runs.
     peeked == 0 && unsafe { info.si_pid() } == pid
 }
 
 /// Asks the child's process group to stop, then kills what is left after the grace period.
 fn stop_group(child: &mut std::process::Child) {
-    let group = child.id() as libc::pid_t;
+    let group = libc::pid_t::try_from(child.id()).expect("a process ID fits pid_t");
     // SAFETY: killpg only signals the group this child leads.
     unsafe { libc::killpg(group, libc::SIGTERM) };
     let deadline = Instant::now() + STOP_GRACE;
@@ -277,14 +278,16 @@ fn run_process(argv: &[String], timeout: Duration, capture: &Path) -> Ran {
     if let Some(dir) = capture.parent() {
         command.current_dir(dir);
     }
+    let new_session = || {
+        // SAFETY: setsid is async-signal-safe and takes no arguments.
+        if unsafe { libc::setsid() } == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    };
     // SAFETY: the hook runs between fork and exec and calls only async-signal-safe functions.
     unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
+        command.pre_exec(new_session);
     }
     let mut child = match command.spawn() {
         Ok(child) => child,
@@ -355,7 +358,7 @@ fn lock_until(root: &Path, program: &str, deadline: Instant) -> Result<std::fs::
         }
         let error = io::Error::last_os_error();
         match error.kind() {
-            io::ErrorKind::Interrupted => continue,
+            io::ErrorKind::Interrupted => {}
             io::ErrorKind::WouldBlock if Instant::now() < deadline => thread::sleep(POLL_STEP),
             io::ErrorKind::WouldBlock => return Err("update lock busy".into()),
             _ => return Err(tidy(&format!("update lock failed: {error}"), REASON_MAX)),
@@ -945,11 +948,8 @@ mod tests {
         let run = thread::spawn(move || run_script(&path, &body, Duration::from_secs(10)));
         let pid = wait_for_pid(&pid_file);
         // SAFETY: getsid only reads the session of the given process.
-        assert_eq!(
-            unsafe { libc::getsid(pid) },
-            pid,
-            "no terminal to read or draw on"
-        );
+        let session = unsafe { libc::getsid(pid) };
+        assert_eq!(session, pid, "no terminal to read or draw on");
         assert_eq!(run.join().unwrap().exit, Exit::Success);
     }
 

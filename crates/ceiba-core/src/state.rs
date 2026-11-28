@@ -495,15 +495,15 @@ impl State {
     /// Drop watermarks for sessions that no longer exist; true when anything changed.
     pub fn prune_sync_marks(&mut self, known_sessions: &BTreeSet<String>) -> bool {
         let before = self.sync_marks.len();
-        let inner_before: usize = self.sync_marks.values().map(|m| m.len()).sum();
-        let sources_before: usize = self.sync_sources.values().map(|m| m.len()).sum();
+        let inner_before: usize = self.sync_marks.values().map(BTreeMap::len).sum();
+        let sources_before: usize = self.sync_sources.values().map(BTreeMap::len).sum();
         self.sync_marks
             .retain(|target, _| known_sessions.contains(target));
         for marks in self.sync_marks.values_mut() {
             marks.retain(|peer, _| known_sessions.contains(peer));
         }
         self.sync_marks.retain(|_, m| !m.is_empty());
-        let inner_after: usize = self.sync_marks.values().map(|m| m.len()).sum();
+        let inner_after: usize = self.sync_marks.values().map(BTreeMap::len).sum();
         self.sync_sources.retain(|target, sources| {
             sources.retain(|peer, _| {
                 self.sync_marks
@@ -512,7 +512,7 @@ impl State {
             });
             !sources.is_empty()
         });
-        let sources_after: usize = self.sync_sources.values().map(|m| m.len()).sum();
+        let sources_after: usize = self.sync_sources.values().map(BTreeMap::len).sum();
         before != self.sync_marks.len()
             || inner_before != inner_after
             || sources_before != sources_after
@@ -932,7 +932,7 @@ mod tests {
             started_at: Some(Utc::now() - chrono::Duration::days(30)),
             last_active: None,
             last_prompt_at: None,
-            tokens: Default::default(),
+            tokens: crate::TokenUsage::default(),
             title: "synthetic session".into(),
             archived: false,
             is_subagent: false,

@@ -24,6 +24,7 @@ impl<'a> TerminalView<'a> {
     }
 
     /// Highlight a drag-to-copy selection given in pane cells.
+    #[must_use]
     pub fn with_selection(mut self, selection: Option<(u16, u16, u16, u16)>) -> Self {
         self.selection = selection;
         self

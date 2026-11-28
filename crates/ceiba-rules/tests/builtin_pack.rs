@@ -10,7 +10,7 @@ use ceiba_rules::layers::{load, Rules};
 use ceiba_rules::path::Place;
 use ceiba_rules::snapshot::flow_set;
 
-const PLACE: Place = Place {
+const PLACE: Place<'_> = Place {
     cwd: "/work/app",
     home: Some("/home/jane"),
 };
@@ -399,7 +399,12 @@ fn the_design_playbook_points_to_a_figure_skill_whose_templates_the_pack_carries
     let text = std::fs::read_to_string(skill.join("SKILL.md")).expect("the skill");
     let named: Vec<&str> = text
         .split('`')
-        .filter(|part| part.starts_with("templates/") && part.ends_with(".html"))
+        .filter(|part| {
+            part.starts_with("templates/")
+                && Path::new(part)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
+        })
         .collect();
     assert_eq!(named.len(), 4, "{named:?}");
     for template in named {

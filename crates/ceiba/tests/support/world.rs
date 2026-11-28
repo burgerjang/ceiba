@@ -36,7 +36,7 @@ impl Launch {
 
     /// A value the fake wrote about itself, such as `pwd` or `CODEX_HOME`.
     pub fn get(&self, key: &str) -> &str {
-        self.env.get(key).map(String::as_str).unwrap_or("")
+        self.env.get(key).map_or("", String::as_str)
     }
 
     /// The process id of the `cat` that the fake became.
@@ -90,7 +90,7 @@ impl World {
         world
     }
 
-    /// The fakes run the SessionStart hook that Ceiba gives them.
+    /// The fakes run the `SessionStart` hook that Ceiba gives them.
     pub fn with_hooks(mut self) -> Self {
         self.hooks = true;
         self
@@ -306,7 +306,7 @@ fn stamp(at: DateTime<Utc>) -> String {
 fn write_lines(path: &Path, lines: &[Value]) {
     std::fs::create_dir_all(path.parent().expect("parent")).expect("store folder");
     let text: Vec<String> = lines.iter().map(Value::to_string).collect();
-    std::fs::write(path, text.join("\n") + "\n").expect("transcript");
+    std::fs::write(path, format!("{}\n", text.join("\n"))).expect("transcript");
 }
 
 fn pane_number(pane: &str) -> u32 {

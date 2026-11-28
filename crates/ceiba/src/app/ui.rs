@@ -1,6 +1,7 @@
 //! Draws the list screen and the frame of every pane as the prototype draws them; the CLI draws the inside of a pane.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::Path;
 
 use ceiba_core::{Agent, ModelInUse};
@@ -65,10 +66,9 @@ pub fn agent_color(agent: Agent) -> Color {
 /// The color of a session state.
 pub fn state_color(state: RowState) -> Color {
     match state {
-        RowState::Working => GREEN,
+        RowState::Working | RowState::Ready { .. } => GREEN,
         RowState::NeedsYou => YELLOW,
         RowState::NoProof | RowState::Limit { .. } => RED,
-        RowState::Ready { .. } => GREEN,
         RowState::Done => BLUE,
         RowState::Idle | RowState::NotOpen => DIM,
     }
@@ -78,7 +78,15 @@ pub fn state_color(state: RowState) -> Color {
 pub const SPINNER: [&str; 8] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"];
 
 /// How long the moving segment of the N2 rule is.
-const SCAN_CELLS: i64 = 12;
+const SCAN_CELLS: u64 = 12;
+
+/// The bright segment of the N2 rule of `len` cells at `tick`: its first cell and its length, when any of it shows.
+fn scan_segment(tick: u64, len: u16) -> Option<(u16, usize)> {
+    let len = u64::from(len);
+    let head = tick.wrapping_mul(2) % (len + SCAN_CELLS);
+    let (from, to) = (head.saturating_sub(SCAN_CELLS), head.min(len));
+    (to > from).then_some((from as u16, (to - from) as usize))
+}
 
 /// How the screen draws at one moment: the view settings, the clock of the motion and the time.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -737,8 +745,8 @@ fn doing_line(row: &Row, tab: &Tab, usage: &[Usage], look: &Look) -> Vec<Seg> {
             out.push(seg(format!("limit reset{when}"), fg(GREEN)));
             out.push(seg(" · type a prompt to go on", fg(DIM)));
         }
-        RowState::Done => match &tab.proof {
-            Some((stage, proof)) => {
+        RowState::Done => {
+            if let Some((stage, proof)) = &tab.proof {
                 let (what, at, tail) = super::dialog::proof_words(proof);
                 out.push(seg(format!("✓ {stage} "), fg(GREEN)));
                 out.push(seg(what, plain()));
@@ -746,14 +754,13 @@ fn doing_line(row: &Row, tab: &Tab, usage: &[Usage], look: &Look) -> Vec<Seg> {
                 if !tail.is_empty() {
                     out.push(seg(format!(" · {tail}"), fg(DIM)));
                 }
-            }
-            None => {
+            } else {
                 out.push(seg("the turn ended", fg(BLUE)));
                 if let Some(flow) = &tab.flow {
                     out.push(seg(format!(" · {flow}"), fg(DIM)));
                 }
             }
-        },
+        }
         RowState::NoProof => {
             out.push(seg("stopped without proof", fg(RED)));
             out.push(seg(
@@ -774,7 +781,7 @@ fn doing_line(row: &Row, tab: &Tab, usage: &[Usage], look: &Look) -> Vec<Seg> {
 
 impl ListView<'_> {
     /// The top line: the mark, the folder, how many sessions are active, and the navigator's counts at the right.
-    fn top(&self, c: &mut Canvas, w: u16) {
+    fn top(&self, c: &mut Canvas<'_>, w: u16) {
         c.fill(0, 0, w, 1, TOP);
         c.bg = Some(TOP);
         let mut summary: Vec<Seg> = Vec::new();
@@ -823,9 +830,8 @@ impl ListView<'_> {
         c.bg = None;
     }
 
-    /// The head of the open block: `open 3 panes`, a rule and the key back to the panes.
     /// One open pull request: its place in the merge order, its number and branch, what it is based on, its checks, its verdict and what comes next.
-    fn pull(&self, c: &mut Canvas, y: u16, w: u16, row: &PullRow, chosen: bool, cols: &Columns) {
+    fn pull(c: &mut Canvas<'_>, y: u16, w: u16, row: &PullRow, chosen: bool, cols: &Columns) {
         if chosen {
             c.fill(0, y, w, 1, SELECTED);
             c.bg = Some(SELECTED);
@@ -885,7 +891,8 @@ impl ListView<'_> {
         c.bg = None;
     }
 
-    fn open_head(&self, c: &mut Canvas, y: u16, w: u16, count: usize) {
+    /// The head of the open block: `open 3 panes`, a rule and the key back to the panes.
+    fn open_head(&self, c: &mut Canvas<'_>, y: u16, w: u16, count: usize) {
         let x = c.put(1, y, "open", strong());
         let noun = if count == 1 { "pane" } else { "panes" };
         let x = c.put(x + 1, y, &format!("{count} {noun} "), fg(DIM));
@@ -900,15 +907,8 @@ impl ListView<'_> {
             (PaneStyle::N2, true, false) => c.hline(x, y, rule, GREEN),
             (PaneStyle::N2, true, true) => {
                 c.hline(x, y, rule, DIM);
-                let at = (self.look.tick as i64 * 2) % (rule as i64 + SCAN_CELLS) - SCAN_CELLS;
-                let (from, to) = (at.max(0), (at + SCAN_CELLS).min(rule as i64));
-                if to > from {
-                    c.put(
-                        x + from as u16,
-                        y,
-                        &"─".repeat((to - from) as usize),
-                        fg(GREEN),
-                    );
+                if let Some((from, cells)) = scan_segment(self.look.tick, rule) {
+                    c.put(x + from, y, &"─".repeat(cells), fg(GREEN));
                 }
             }
             _ => c.hline(x, y, rule, DIM),
@@ -917,7 +917,7 @@ impl ListView<'_> {
     }
 
     /// Draws one session row at `y`; an open row takes a second row for what its pane does.
-    fn session(&self, c: &mut Canvas, y: u16, w: u16, row: &Row, chosen: bool, cols: &Columns) {
+    fn session(&self, c: &mut Canvas<'_>, y: u16, w: u16, row: &Row, chosen: bool, cols: &Columns) {
         let tab = row.pane.and_then(|index| self.tabs.get(index));
         let goal = row.goal.as_ref().filter(|_| tab.is_some());
         let rows = match (tab, goal) {
@@ -1097,7 +1097,7 @@ impl Widget for &ListView<'_> {
                         let x = c.put(x + 1, at, &format!("{total} "), fg(DIM));
                         let mut tail = format!(" {verified} verified");
                         if *waiting > 0 {
-                            tail.push_str(&format!(" · {waiting} waiting"));
+                            let _ = write!(tail, " · {waiting} waiting");
                         }
                         tail.push(' ');
                         let end = w.saturating_sub(tail.width() as u16 + 2);
@@ -1106,7 +1106,7 @@ impl Widget for &ListView<'_> {
                             c.put(end, at, &tail, fg(DIM));
                         }
                     }
-                    Line::Pull(row) => self.pull(&mut c, at, w, row, chosen, &cols),
+                    Line::Pull(row) => ListView::pull(&mut c, at, w, row, chosen, &cols),
                     Line::Topic {
                         name,
                         sessions,
@@ -1575,7 +1575,7 @@ fn flow_strip(frame: &PaneFrame) -> Vec<Seg> {
 }
 
 /// Puts the pieces from `x` and stops before `limit`, cutting the last one with `…`.
-pub fn clip_segs(c: &mut Canvas, x: u16, y: u16, segs: &[Seg], limit: u16) -> u16 {
+pub fn clip_segs(c: &mut Canvas<'_>, x: u16, y: u16, segs: &[Seg], limit: u16) -> u16 {
     let mut at = x;
     for (text, style) in segs {
         let room = limit.saturating_sub(at) as usize;
@@ -1674,7 +1674,7 @@ impl PaneFrame {
     }
 
     /// The rule under the head line; the N2 style runs a bright segment along it while the pane works.
-    fn rule(&self, c: &mut Canvas, w: u16, focused: bool, look: &Look) {
+    fn rule(&self, c: &mut Canvas<'_>, w: u16, focused: bool, look: &Look) {
         let total = self.place.1;
         let n2 = look.settings.pane == PaneStyle::N2;
         if n2 && self.state == RowState::Working {
@@ -1683,10 +1683,8 @@ impl PaneFrame {
                 return;
             }
             c.hline(0, 1, w, DIM);
-            let at = (look.tick as i64 * 2) % (w as i64 + SCAN_CELLS) - SCAN_CELLS;
-            let (from, to) = (at.max(0), (at + SCAN_CELLS).min(w as i64));
-            if to > from {
-                c.put(from as u16, 1, &"─".repeat((to - from) as usize), fg(GREEN));
+            if let Some((from, cells)) = scan_segment(look.tick, w) {
+                c.put(from, 1, &"─".repeat(cells), fg(GREEN));
             }
             return;
         }
@@ -1782,19 +1780,18 @@ impl PaneFrame {
         } else {
             c.put(x + 1, 0, &title, strong());
         }
-        let start = match &state_tail {
-            Some(segs) => c.right(w - 1, 0, segs),
-            None => {
-                let start = c.right(w - 1, 0, &[seg(tail_text.clone(), fg(DIM))]);
-                if let Some(shown) = tail_text.strip_prefix(cli) {
-                    let after = c.put(start, 0, cli, fg(agent_color(self.agent)));
-                    let name = model.trim_start();
-                    if !name.is_empty() && shown.starts_with(&model) {
-                        c.put(after + 1, 0, name, fg(Color::Reset));
-                    }
+        let start = if let Some(segs) = &state_tail {
+            c.right(w - 1, 0, segs)
+        } else {
+            let start = c.right(w - 1, 0, &[seg(tail_text.clone(), fg(DIM))]);
+            if let Some(shown) = tail_text.strip_prefix(cli) {
+                let after = c.put(start, 0, cli, fg(agent_color(self.agent)));
+                let name = model.trim_start();
+                if !name.is_empty() && shown.starts_with(&model) {
+                    c.put(after + 1, 0, name, fg(Color::Reset));
                 }
-                start
             }
+            start
         };
         if mark_w > 0 && start >= mark_w as u16 {
             c.put(
@@ -1869,31 +1866,30 @@ impl PaneFrame {
             seg(self.agent.as_str(), fg(agent_color(self.agent))),
             seg(format!(" · {}  ", self.account), fg(DIM)),
         ];
-        match &self.usage.missing {
-            Some(reason) => line.push(seg(
+        if let Some(reason) = &self.usage.missing {
+            line.push(seg(
                 reason.clone(),
                 fg(self.usage.missing_color.unwrap_or(DIM)),
-            )),
-            None => {
-                let windows: &[(&str, Option<f64>)] = if narrow {
-                    &[("5h ", self.usage.five_hour)]
-                } else {
-                    &[("5h ", self.usage.five_hour), ("  wk ", self.usage.week)]
-                };
-                for (label, percent) in windows {
-                    line.push(seg(*label, fg(DIM)));
-                    match percent {
-                        Some(percent) => {
-                            let (cells, color) = bar(10, *percent);
-                            line.extend(cells);
-                            line.push(seg(format!(" {percent:.0}%"), fg(color)));
-                        }
-                        None => line.push(seg("not measured", fg(DIM))),
+            ));
+        } else {
+            let windows: &[(&str, Option<f64>)] = if narrow {
+                &[("5h ", self.usage.five_hour)]
+            } else {
+                &[("5h ", self.usage.five_hour), ("  wk ", self.usage.week)]
+            };
+            for (label, percent) in windows {
+                line.push(seg(*label, fg(DIM)));
+                match percent {
+                    Some(percent) => {
+                        let (cells, color) = bar(10, *percent);
+                        line.extend(cells);
+                        line.push(seg(format!(" {percent:.0}%"), fg(color)));
                     }
+                    None => line.push(seg("not measured", fg(DIM))),
                 }
-                if self.usage.blocked {
-                    line.push(seg("  blocked", fg(RED).add_modifier(Modifier::BOLD)));
-                }
+            }
+            if self.usage.blocked {
+                line.push(seg("  blocked", fg(RED).add_modifier(Modifier::BOLD)));
             }
         }
         let right = if narrow {
@@ -1992,7 +1988,7 @@ fn grid_rows(count: usize) -> usize {
     match count {
         0..=3 => 1,
         4..=6 => 2,
-        _ => ((count as f64).sqrt().floor() as usize).max(1),
+        _ => count.isqrt().max(1),
     }
 }
 
@@ -2128,7 +2124,7 @@ mod tests {
         out
     }
 
-    fn draw(width: u16, view: &ListView) -> String {
+    fn draw(width: u16, view: &ListView<'_>) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, 20)).expect("terminal");
         terminal
             .draw(|frame| frame.render_widget(view, frame.area()))
@@ -2415,7 +2411,7 @@ mod tests {
         }
     }
 
-    fn render(width: u16, height: u16, view: &ListView) -> Buffer {
+    fn render(width: u16, height: u16, view: &ListView<'_>) -> Buffer {
         let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
         view.render(buf.area, &mut buf);
         buf

@@ -148,7 +148,7 @@ fn link_with_backup(source: &Path, target: &Path) -> io::Result<()> {
         ));
         match fs::DirBuilder::new().mode(0o700).create(&candidate) {
             Ok(()) => break candidate,
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }
     };
@@ -239,7 +239,8 @@ mod tests {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod config_tests {
     use super::*;
     use std::fs;

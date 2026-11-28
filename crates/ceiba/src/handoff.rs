@@ -7,6 +7,7 @@ use ceiba_core::launch::Command;
 use ceiba_core::private::{create_dir_private, create_new_private, data_root};
 use ceiba_core::{Agent, Session};
 use serde_json::Value;
+use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -622,10 +623,9 @@ fn extract_jsonl_snapshot(
         out.push_str("\n\n");
     }
     out.push_str("## transcript truncation note\n");
-    out.push_str(&format!(
-        "The source JSONL was {} bytes, so Ceiba extracted the beginning and latest tail within a {} byte read budget. The middle is omitted; open the transcript file for the complete raw record.",
-        file_len, max_source_bytes
-    ));
+    let _ = write!(out,
+        "The source JSONL was {file_len} bytes, so Ceiba extracted the beginning and latest tail within a {max_source_bytes} byte read budget. The middle is omitted; open the transcript file for the complete raw record."
+    );
     if tail_record_dropped {
         out.push_str(" The latest JSONL record was larger than the tail window and could not be parsed from the bounded extract.");
     }
@@ -769,11 +769,10 @@ fn extract_content_text(content: &Value) -> Option<String> {
                     let name = item.get("name").and_then(Value::as_str).unwrap_or("tool");
                     let input = item
                         .get("input")
-                        .map(Value::to_string)
-                        .unwrap_or_else(|| "{}".to_string());
+                        .map_or_else(|| "{}".to_string(), Value::to_string);
                     append_block(&mut out, &format!("[tool_use {name}] {input}"));
                 } else if item.get("type").and_then(Value::as_str) == Some("tool_result") {
-                    append_block(&mut out, &format!("[tool_result] {}", item));
+                    append_block(&mut out, &format!("[tool_result] {item}"));
                 }
             }
             (!out.is_empty()).then_some(out)

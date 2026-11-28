@@ -1,4 +1,8 @@
 //! End-to-end discovery over a mock session tree, plus state wiring.
+#![expect(
+    clippy::unwrap_used,
+    reason = "the helpers of an integration test fail the test by panicking"
+)]
 
 use ceiba_agents::sessions::{self, refresh_activity, scan};
 use ceiba_core::{Agent, Aggregate, ScanConfig, Scope, Session, State, TokenUsage};
@@ -18,7 +22,7 @@ fn write(path: &Path, lines: &[&str]) {
     fs::write(path, lines.join("\n")).unwrap();
 }
 
-/// Build a fake Codex + Claude store and return a ScanConfig pointing at it.
+/// Build a fake Codex + Claude store and return a `ScanConfig` pointing at it.
 fn fixture() -> (tempfile::TempDir, ScanConfig) {
     let dir = tempdir().unwrap();
     let codex_dir = dir.path().join("codex");
@@ -92,9 +96,9 @@ fn tokens_are_parsed_per_agent() {
     let sessions = scan(&Scope::Global, &cfg);
     let agg = Aggregate::of(&sessions);
     assert_eq!(agg.codex.total, 1050, "1000 + 50 codex total");
-    let per_msg = 2 + 1080 + 2209 + 42463;
-    assert_eq!(agg.claude.total, (per_msg * 2) as u64);
-    assert_eq!(agg.total.total, 1050 + (per_msg * 2) as u64);
+    let per_msg: u64 = 2 + 1080 + 2209 + 42463;
+    assert_eq!(agg.claude.total, per_msg * 2);
+    assert_eq!(agg.total.total, 1050 + per_msg * 2);
     assert_eq!(agg.codex_count, 2);
     assert_eq!(agg.claude_count, 1);
 }
@@ -123,7 +127,7 @@ fn refresh_activity_populates_mtime_and_sorts() {
                 started_at: None,
                 last_active: None,
                 last_prompt_at: None,
-                tokens: Default::default(),
+                tokens: TokenUsage::default(),
                 title: String::new(),
                 archived: false,
                 is_subagent: false,

@@ -121,8 +121,7 @@ fn terminal_reply_prefix(bytes: &[u8]) -> TerminalReplyPrefix {
     }
     let body = match bytes {
         [0x1b, b'[', rest @ ..] | [b'[', rest @ ..] => return csi_reply(rest),
-        [0x1b, b']', rest @ ..] => rest,
-        [0x1b, b'P', rest @ ..] => rest,
+        [0x1b, b']' | b'P', rest @ ..] => rest,
         [0x1b] => return TerminalReplyPrefix::Prefix,
         _ => return TerminalReplyPrefix::Invalid,
     };
@@ -227,12 +226,12 @@ impl PtyWriter {
     fn spawn(mut writer: Box<dyn Write + Send>) -> Self {
         let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(WRITE_QUEUE_CAP);
         let closed = Arc::new(AtomicBool::new(false));
-        let closed_for_thread = closed.clone();
+        let closed_for_thread = Arc::clone(&closed);
         thread::spawn(move || {
             for bytes in rx {
                 if writer
                     .write_all(&bytes)
-                    .and_then(|_| writer.flush())
+                    .and_then(|()| writer.flush())
                     .is_err()
                 {
                     break;
@@ -249,7 +248,7 @@ impl PtyWriter {
         }
         match self.tx.try_send(bytes) {
             Ok(()) => true,
-            Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => false,
+            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
         }
     }
 }
@@ -311,7 +310,7 @@ impl Pty {
         // The parent closes its slave handle, so the child alone owns that side of the terminal.
         drop(pair.slave);
         // The process group id is read now, while the leader is alive.
-        let pgid = child.process_id().map(|p| p as i32);
+        let pgid = child.process_id().and_then(|p| i32::try_from(p).ok());
 
         let writer = PtyWriter::spawn(writer);
         let parser = Arc::new(Mutex::new(vt100::Parser::new(
@@ -325,12 +324,12 @@ impl Pty {
         let synchronized_pending = Arc::new(AtomicBool::new(false));
 
         {
-            let parser = parser.clone();
+            let parser = Arc::clone(&parser);
             let writer = writer.clone();
-            let dirty = dirty.clone();
-            let seq = seq.clone();
-            let status = status.clone();
-            let synchronized_pending = synchronized_pending.clone();
+            let dirty = Arc::clone(&dirty);
+            let seq = Arc::clone(&seq);
+            let status = Arc::clone(&status);
+            let synchronized_pending = Arc::clone(&synchronized_pending);
             thread::spawn(move || {
                 let mut buf = [0u8; 8192];
                 loop {
@@ -357,7 +356,7 @@ impl Pty {
                             seq.fetch_add(1, Ordering::Relaxed);
                         }
                         // EINTR is transient, so reading goes on.
-                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                         Err(_) => break,
                     }
                 }
@@ -421,10 +420,9 @@ impl Pty {
     /// Scroll the view through the scrollback; a positive `delta` shows older lines. True when the offset changed.
     pub fn scroll_by(&self, delta: isize) -> bool {
         if let Ok(mut p) = self.parser.lock() {
-            let cur = p.screen().scrollback() as isize;
-            let next = (cur + delta).max(0) as usize;
-            p.set_scrollback(next);
-            return p.screen().scrollback() != cur as usize;
+            let cur = p.screen().scrollback();
+            p.set_scrollback(cur.saturating_add_signed(delta));
+            return p.screen().scrollback() != cur;
         }
         false
     }
@@ -569,6 +567,7 @@ impl Pty {
         }
         self.group_signalled = true;
         if let Some(pgid) = self.pgid {
+            // SAFETY: killpg takes no pointers; a group that is gone makes it return an error.
             unsafe {
                 libc::killpg(pgid, libc::SIGTERM);
             }
@@ -656,26 +655,22 @@ fn mouse_sequence(
     col: u16,
     row: u16,
 ) -> Vec<u8> {
-    match encoding {
-        // SGR (1006): `ESC [ < Cb ; Cx ; Cy`, then `M` for a press or `m` for a release.
-        vt100::MouseProtocolEncoding::Sgr => {
-            let final_cb = cb + if motion { 32 } else { 0 };
-            let end = if release { 'm' } else { 'M' };
-            format!("\x1b[<{final_cb};{col};{row}{end}").into_bytes()
-        }
-        // X10 and UTF-8: `ESC [ M Cb Cx Cy`, each value offset by 32.
-        _ => {
-            let base = if cb >= 64 {
-                cb // a wheel code carries its own bit
-            } else if release {
-                3 // X10 reports every button release as button 3
-            } else {
-                cb + if motion { 32 } else { 0 } // press or drag
-            };
-            let enc = |v: u16| -> u8 { v.saturating_add(32).min(255) as u8 };
-            vec![0x1b, b'[', b'M', enc(base), enc(col), enc(row)]
-        }
+    // SGR (1006): `ESC [ < Cb ; Cx ; Cy`, then `M` for a press or `m` for a release.
+    if let vt100::MouseProtocolEncoding::Sgr = encoding {
+        let final_cb = cb + if motion { 32 } else { 0 };
+        let end = if release { 'm' } else { 'M' };
+        return format!("\x1b[<{final_cb};{col};{row}{end}").into_bytes();
     }
+    // X10 and UTF-8: `ESC [ M Cb Cx Cy`, each value offset by 32.
+    let base = if cb >= 64 {
+        cb // a wheel code carries its own bit
+    } else if release {
+        3 // X10 reports every button release as button 3
+    } else {
+        cb + if motion { 32 } else { 0 } // press or drag
+    };
+    let enc = |v: u16| -> u8 { v.saturating_add(32).min(255) as u8 };
+    vec![0x1b, b'[', b'M', enc(base), enc(col), enc(row)]
 }
 
 /// Quote a token in POSIX single quotes, so it is safe inside `sh -c`.
@@ -738,7 +733,7 @@ mod fixture {
             program: "sh".into(),
             args: vec!["-c".into(), script.into()],
             cwd: std::env::temp_dir(),
-            env: Default::default(),
+            env: ceiba_core::launch::LaunchEnv::default(),
         }
     }
 }

@@ -21,8 +21,7 @@ pub fn turn_line(line: &str) -> Line {
         .and_then(|message| message.get("content"));
     let blocks = content
         .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
+        .map_or(&[][..], Vec::as_slice);
     let kind = |block: &Value| {
         block
             .get("type")

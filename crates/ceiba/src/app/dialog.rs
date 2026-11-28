@@ -1,5 +1,6 @@
 //! The dialogs, placed and colored as the prototype draws them: first screen, new session, hand off, rules, usage, add a login, find, topic, close and archive, screen settings, and the small ones.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use ceiba_core::Agent;
@@ -163,7 +164,7 @@ impl NewSession {
         match key.code {
             KeyCode::Tab | KeyCode::Down => self.field = order[(at + 1) % order.len()],
             KeyCode::BackTab | KeyCode::Up => {
-                self.field = order[(at + order.len() - 1) % order.len()]
+                self.field = order[(at + order.len() - 1) % order.len()];
             }
             KeyCode::Left | KeyCode::Right => {
                 let forward = key.code == KeyCode::Right;
@@ -173,10 +174,10 @@ impl NewSession {
                         self.reset_choices(sources);
                     }
                     Field::Account => {
-                        self.account = step(self.account, self.accounts.len(), forward)
+                        self.account = step(self.account, self.accounts.len(), forward);
                     }
                     Field::Permission => {
-                        self.permission = step(self.permission, self.permissions.len(), forward)
+                        self.permission = step(self.permission, self.permissions.len(), forward);
                     }
                     Field::Folder => return self.folder_key(forward),
                     Field::Keep => self.keep = !self.keep,
@@ -242,7 +243,7 @@ impl AddLogin {
                 }
             }
             KeyCode::Left | KeyCode::Right if self.field == AddField::Cli => {
-                self.agent = other(self.agent)
+                self.agent = other(self.agent);
             }
             _ if self.field == AddField::Name => edit(&mut self.name, key),
             _ => {}
@@ -364,7 +365,7 @@ impl ScreenView {
         match super::keys::shortcut(key).code {
             KeyCode::Tab | KeyCode::Down | KeyCode::Char('j') => self.row = (self.row + 1) % rows,
             KeyCode::BackTab | KeyCode::Up | KeyCode::Char('k') => {
-                self.row = (self.row + rows - 1) % rows
+                self.row = (self.row + rows - 1) % rows;
             }
             code @ (KeyCode::Left | KeyCode::Right | KeyCode::Char('h' | 'l')) => {
                 let count = SCREEN_ROWS[self.row].1.len();
@@ -517,7 +518,7 @@ impl Dialog {
                 ..
             }) => {
                 if form.field == AddField::Name {
-                    form.name.push_str(&text)
+                    form.name.push_str(&text);
                 }
             }
             Dialog::Usage(AccountsView {
@@ -599,13 +600,14 @@ fn split_rules(summary: &str) -> (String, String) {
 
 /// A local clock time from an RFC 3339 stamp, or the stamp when it does not parse.
 fn clock(at: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(at)
-        .map(|time| {
+    chrono::DateTime::parse_from_rfc3339(at).map_or_else(
+        |_| at.to_string(),
+        |time| {
             time.with_timezone(&chrono::Local)
                 .format("%H:%M")
                 .to_string()
-        })
-        .unwrap_or_else(|_| at.to_string())
+        },
+    )
 }
 
 /// A value cut to `width` cells, with `…` when it was cut.
@@ -814,24 +816,21 @@ fn folder_line(form: &NewSession) -> Vec<Seg> {
         seg(home_text, fg(DIM)),
         seg("   ", plain()),
     ];
-    match picked {
-        Some(folder) => {
-            line.push(seg(
-                if home { "( ) " } else { "(•) " },
-                fg(if home { DIM } else { BLUE }),
-            ));
-            line.push(seg(
-                tail(
-                    &super::show_folder(Some(folder)),
-                    58usize.saturating_sub(used).max(8),
-                ),
-                if home { plain() } else { strong() },
-            ));
-        }
-        None => {
-            line.push(seg("( ) ", fg(DIM)));
-            line.push(seg("choose…", plain()));
-        }
+    if let Some(folder) = picked {
+        line.push(seg(
+            if home { "( ) " } else { "(•) " },
+            fg(if home { DIM } else { BLUE }),
+        ));
+        line.push(seg(
+            tail(
+                &super::show_folder(Some(folder)),
+                58usize.saturating_sub(used).max(8),
+            ),
+            if home { plain() } else { strong() },
+        ));
+    } else {
+        line.push(seg("( ) ", fg(DIM)));
+        line.push(seg("choose…", plain()));
     }
     line
 }
@@ -1247,8 +1246,7 @@ fn started_line(choice: &Choice) -> String {
             choice
                 .path
                 .as_deref()
-                .map(|path| path.rsplit('/').next().unwrap_or(path))
-                .unwrap_or("")
+                .map_or("", |path| path.rsplit('/').next().unwrap_or(path))
         )),
         _ => {}
     }
@@ -1495,12 +1493,13 @@ pub(crate) fn rules_view(app: &App, id: &str) -> RulesView {
             .unwrap_or_else(|| "CLI default".to_string());
         let mut rest = format!(" · {account} · {permission}");
         if let Some(session) = session {
-            rest.push_str(&format!(
+            let _ = write!(
+                rest,
                 " · {} tok",
                 super::model::tokens(session.tokens.fresh())
-            ));
+            );
             if let Some(percent) = session.context_pct {
-                rest.push_str(&format!(" · ctx {percent:.0}%"));
+                let _ = write!(rest, " · ctx {percent:.0}%");
             }
         }
         line.push(seg(rest, fg(DIM)));
@@ -1687,10 +1686,10 @@ fn repeated_lines(rows: &[Repeated], selected: usize) -> Vec<Vec<Seg>> {
             seg(if chosen { "▸ " } else { "  " }, fg(BLUE)),
             seg(format!("{:<7}", format!("{}×", row.times)), fg(color)),
             seg(
-                super::ui::fit(&row.rule, 27) + " ",
+                format!("{} ", super::ui::fit(&row.rule, 27)),
                 if chosen { strong() } else { plain() },
             ),
-            seg(super::ui::fit(&row.subject, 43) + " ", fg(DIM)),
+            seg(format!("{} ", super::ui::fit(&row.subject, 43)), fg(DIM)),
             seg(format!("{:<10}", row.sessions.len()), plain()),
             seg(clock(&row.last), fg(DIM)),
         ]);
@@ -2988,8 +2987,8 @@ pub fn draw(app: &App, dialog: &Dialog, area: Rect, buf: &mut Buffer) {
             rename,
         } => {
             let name = app.state.category_name(id).unwrap_or(id).to_string();
-            match rename {
-                Some(text) => small(
+            if let Some(text) = rename {
+                small(
                     buf,
                     area,
                     64,
@@ -3000,29 +2999,28 @@ pub fn draw(app: &App, dialog: &Dialog, area: Rect, buf: &mut Buffer) {
                         cursor(true),
                     ]],
                     &[("enter", "save"), ("esc", "cancel")],
-                ),
-                None => {
-                    let lines: Vec<Vec<Seg>> = TOPIC_MENU
-                        .iter()
-                        .enumerate()
-                        .map(|(index, item)| {
-                            let item = match (index, app.state.category_auto_sync(id)) {
-                                (0, true) => "turn context sync off",
-                                (0, false) => "turn context sync on",
-                                _ => item,
-                            };
-                            picked(index == *selected, item)
-                        })
-                        .collect();
-                    small(
-                        buf,
-                        area,
-                        64,
-                        &format!("Topic `{name}`"),
-                        &lines,
-                        &[("enter", "do it"), ("↑↓", "choose"), ("esc", "close")],
-                    );
-                }
+                );
+            } else {
+                let lines: Vec<Vec<Seg>> = TOPIC_MENU
+                    .iter()
+                    .enumerate()
+                    .map(|(index, item)| {
+                        let item = match (index, app.state.category_auto_sync(id)) {
+                            (0, true) => "turn context sync off",
+                            (0, false) => "turn context sync on",
+                            _ => item,
+                        };
+                        picked(index == *selected, item)
+                    })
+                    .collect();
+                small(
+                    buf,
+                    area,
+                    64,
+                    &format!("Topic `{name}`"),
+                    &lines,
+                    &[("enter", "do it"), ("↑↓", "choose"), ("esc", "close")],
+                );
             }
         }
         Dialog::Help => {

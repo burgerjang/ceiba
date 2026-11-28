@@ -433,13 +433,13 @@ mod tests {
     #[test]
     fn claude_windows_are_read_as_percentages_with_resets() {
         let body = json!({
-            "five_hour": { "utilization": 42.5, "resets_at": 1785766495 },
+            "five_hour": { "utilization": 42.5, "resets_at": 1_785_766_495 },
             "seven_day": { "utilization": 7.0, "resets_at": "2026-08-10T00:00:00Z" }
         });
         let got = parse_claude_usage(&body);
         assert_eq!(got.five_hour, Some(42.5));
         assert_eq!(got.seven_day, Some(7.0));
-        assert_eq!(got.five_hour_reset, Some(1785766495));
+        assert_eq!(got.five_hour_reset, Some(1_785_766_495));
         assert!(got.seven_day_reset.is_some(), "rfc3339 reset parsed");
         assert!(got.has_any());
     }
@@ -463,8 +463,8 @@ mod tests {
     #[test]
     fn an_open_window_still_shows_zero() {
         let body = json!({
-            "five_hour": { "utilization": 0.0, "resets_at": 1785766495 },
-            "seven_day": { "utilization": 98.0, "resets_at": 1785766495 }
+            "five_hour": { "utilization": 0.0, "resets_at": 1_785_766_495 },
+            "seven_day": { "utilization": 98.0, "resets_at": 1_785_766_495 }
         });
 
         let rows = only_claude(parse_claude_usage(&body)).quota_rows();

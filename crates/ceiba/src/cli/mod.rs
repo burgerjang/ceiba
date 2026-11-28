@@ -166,7 +166,6 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Invocation {
     match args.first().map(String::as_str) {
         Some("-v" | "-V" | "--version") => Invocation::Version,
         Some("-h" | "--help") => Invocation::Help,
-        Some("--all") => Invocation::Screen,
         Some("pack") => parse_pack(&args[1..]),
         Some("guard") => parse_guard(&args[1..]),
         Some("run") => parse_run(&args[1..]),

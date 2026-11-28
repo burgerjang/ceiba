@@ -50,7 +50,7 @@ pub trait AgentCli: Sync {
     /// One tool call of a hook input in the shape the rules use.
     fn tool_call(&self, tool: &str, input: &Value) -> ToolCall;
     /// How the tool call of a `PostToolUse` input ended.
-    fn outcome(&self, common: &Common) -> Outcome;
+    fn outcome(&self, common: &Common<'_>) -> Outcome;
     /// What one line of a transcript is to the search for the goal line of a turn.
     fn turn_line(&self, line: &str) -> Line;
     /// True when the CLI writes a tool call and the text before it to the transcript only after the hooks of that call ran.
@@ -105,7 +105,7 @@ impl AgentCli for Claude {
     fn tool_call(&self, tool: &str, input: &Value) -> ToolCall {
         claude::hook::call(tool, input)
     }
-    fn outcome(&self, _common: &Common) -> Outcome {
+    fn outcome(&self, _common: &Common<'_>) -> Outcome {
         Outcome::Passed
     }
     fn turn_line(&self, line: &str) -> Line {
@@ -156,7 +156,7 @@ impl AgentCli for Codex {
     fn tool_call(&self, tool: &str, input: &Value) -> ToolCall {
         codex::hook::call(tool, input)
     }
-    fn outcome(&self, common: &Common) -> Outcome {
+    fn outcome(&self, common: &Common<'_>) -> Outcome {
         codex::hook::outcome(common)
     }
     fn turn_line(&self, line: &str) -> Line {

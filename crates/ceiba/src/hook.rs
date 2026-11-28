@@ -210,7 +210,7 @@ fn gate_tries(state: &FlowState, now: &str) -> u32 {
         .zip(parse(now))
         .map(|(started, now)| (now - started).num_seconds());
     match spent {
-        Some(spent) if spent >= keep.seconds as i64 => 1,
+        Some(spent) if u64::try_from(spent).is_ok_and(|spent| spent >= keep.seconds) => 1,
         _ => keep.tries,
     }
 }
@@ -404,8 +404,7 @@ fn limit_of(
         return None;
     }
     let at = chrono::DateTime::parse_from_rfc3339(now)
-        .map(|at| at.with_timezone(&chrono::Utc))
-        .unwrap_or_else(|_| chrono::Utc::now());
+        .map_or_else(|_| chrono::Utc::now(), |at| at.with_timezone(&chrono::Utc));
     let from_text = named.and_then(|text| crate::limit::reset_from_text(text, at));
     Some(LimitStatus {
         error: error.to_string(),
@@ -707,7 +706,7 @@ fn goal_at_call(
     event: &Event,
     flows: &FlowSet,
     call: &ToolCall,
-    place: &Place,
+    place: &Place<'_>,
     state: &mut FlowState,
     status: &mut PaneStatus,
 ) -> Option<GoalAsk> {
@@ -946,7 +945,7 @@ fn show_flow(status: &mut PaneStatus, flows: &FlowSet, state: &FlowState) {
         tries: keep.tries,
         stopped: state.no_proof,
     });
-    status.trace = state.trace.clone();
+    status.trace.clone_from(&state.trace);
     let active = flows.active(state);
     let names: Vec<&str> = active.iter().map(|flow| flow.name.as_str()).collect();
     status.flow = (!active.is_empty()).then(|| names.join(" + "));
@@ -1023,21 +1022,19 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
     let denial = match &event.what {
         What::PreToolUse(call) => {
             let home = ctx.home.to_string_lossy();
-            match protect_home(call, &place, &home) {
-                Some(denial) => Some(denial),
-                None => {
-                    let rows = snapshot::read_guards(rules_dir(ctx)?)
-                        .map_err(Failure::on(Input::Guards))?;
-                    let found =
-                        Guards::new(rows)
-                            .check(call, &place, deadline)
-                            .map_err(|message| Failure {
-                                input: Input::Guards,
-                                message,
-                            })?;
-                    read.push(Input::Guards);
-                    found
-                }
+            if let Some(denial) = protect_home(call, &place, &home) {
+                Some(denial)
+            } else {
+                let rows =
+                    snapshot::read_guards(rules_dir(ctx)?).map_err(Failure::on(Input::Guards))?;
+                let found = Guards::new(rows)
+                    .check(call, &place, deadline)
+                    .map_err(|message| Failure {
+                        input: Input::Guards,
+                        message,
+                    })?;
+                read.push(Input::Guards);
+                found
             }
         }
         _ => None,
@@ -1047,7 +1044,7 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
         .min(deadline.saturating_duration_since(std::time::Instant::now()));
     let dir = session_dir(&ctx.home, ctx.agent, &event.session_id);
     let _lock = lock_exclusive_within(&dir.join("flow.lock"), wait)?;
-    let _status_lock = match &ctx.pane {
+    let status_lock = match &ctx.pane {
         Some(pane) => {
             match ceiba_core::private::create_dir_private(&ctx.home.join("run"))
                 .and_then(|()| lock_exclusive_within(&status_lock(&ctx.home, pane), wait))
@@ -1068,7 +1065,7 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
     let status_file = ctx
         .pane
         .as_ref()
-        .filter(|_| _status_lock.is_some())
+        .filter(|_| status_lock.is_some())
         .map(|pane| status_path(&ctx.home, pane));
     let flow_file = dir.join("flow.json");
     let mut status = status_file
@@ -1088,7 +1085,7 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
     read.push(Input::Flow);
     let before = state.clone();
     if state.finish.is_none() {
-        state.finish = ctx.finish.clone();
+        state.finish.clone_from(&ctx.finish);
     }
     if state.keep_going.is_none() {
         state.keep_going = ctx.keep;
@@ -1099,13 +1096,13 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
     if status.session_id != event.session_id {
         status.goal = None;
     }
-    status.session_id = event.session_id.clone();
-    status.cwd = event.cwd.clone();
-    status.transcript_path = event.transcript_path.clone();
+    status.session_id.clone_from(&event.session_id);
+    status.cwd.clone_from(&event.cwd);
+    status.transcript_path.clone_from(&event.transcript_path);
     status.rules = ctx.rules.to_string_lossy().into_owned();
-    status.updated_at = ctx.now.clone();
+    status.updated_at.clone_from(&ctx.now);
     if status.started_at.is_empty() {
-        status.started_at = ctx.now.clone();
+        status.started_at.clone_from(&ctx.now);
     }
     if !matches!(event.what, What::Notification { .. }) {
         status.limit = None;
@@ -1317,20 +1314,17 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
                     let ask = set.as_ref().and_then(|set| {
                         goal_at_call(ctx, event, set, call, &place, &mut state, &mut status)
                     });
-                    match ask {
-                        Some(ask) => {
-                            status.doing = None;
-                            let subject = if ask.message == GOAL_MESSAGE {
-                                "first code edit of the turn"
-                            } else {
-                                "tool call after the first code edit of the turn"
-                            };
-                            refuse_for_goal(ctx, &mut status, &mut state, ask, subject)
-                        }
-                        None => {
-                            status.doing = doing_of(call);
-                            Verdict::Continue
-                        }
+                    if let Some(ask) = ask {
+                        status.doing = None;
+                        let subject = if ask.message == GOAL_MESSAGE {
+                            "first code edit of the turn"
+                        } else {
+                            "tool call after the first code edit of the turn"
+                        };
+                        refuse_for_goal(ctx, &mut status, &mut state, ask, subject)
+                    } else {
+                        status.doing = doing_of(call);
+                        Verdict::Continue
                     }
                 }
             }
@@ -1400,12 +1394,11 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
             let due = set.due(&state);
             let held = state.held.clone().filter(|_| !state.waived);
             let asked = goal_at_stop(ctx, event, &mut state, &mut status);
-            let gate = match &asked {
-                Some(_) => Gate::Open,
-                None => {
-                    let tries = gate_tries(&state, &ctx.now);
-                    set.gate_until(&mut state, tries)
-                }
+            let gate = if asked.is_some() {
+                Gate::Open
+            } else {
+                let tries = gate_tries(&state, &ctx.now);
+                set.gate_until(&mut state, tries)
             };
             show_flow(&mut status, &set, &state);
             match (names.join("+"), gate, asked) {
@@ -1468,8 +1461,7 @@ pub fn handle_checked(ctx: &Context, event: &Event) -> Result<Verdict, Failure> 
     }
     let marked = status.rules_error_input.clone();
     let clears = match marked.as_deref() {
-        None => true,
-        Some("event" | "internal") => true,
+        None | Some("event" | "internal") => true,
         Some("rules") => read
             .iter()
             .any(|input| matches!(input, Input::Guards | Input::Flows | Input::Router)),
@@ -1555,7 +1547,7 @@ pub fn quiet_panics() {
 fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     let message = payload
         .downcast_ref::<&str>()
-        .map(|text| text.to_string())
+        .map(ToString::to_string)
         .or_else(|| payload.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "a panic without a message".to_string());
     let at = PANIC_AT.with(|cell| cell.borrow_mut().take());
@@ -1697,11 +1689,11 @@ fn mark(
         if let (true, Some(session)) = (status.session_id.is_empty(), session) {
             status.session_id = session.to_string();
             status.cli = ctx.agent.as_str().to_string();
-            status.pane = pane.clone();
+            status.pane.clone_from(pane);
         }
         status.rules_error = Some(message.to_string());
         status.rules_error_input = input.map(|input| input.as_str().to_string());
-        status.updated_at = ctx.now.clone();
+        status.updated_at.clone_from(&ctx.now);
         let _ = write_json(&status_path(&ctx.home, pane), &status);
     }
 }
@@ -1714,7 +1706,7 @@ mod tests {
     use std::time::Duration;
 
     struct Fixture {
-        _dir: tempfile::TempDir,
+        dir: tempfile::TempDir,
         ctx: Context,
         playbook: String,
     }
@@ -1768,7 +1760,7 @@ mod tests {
             budget: PRE_TOOL_BUDGET,
         };
         Fixture {
-            _dir: dir,
+            dir,
             ctx,
             playbook: playbook.to_string_lossy().into_owned(),
         }
@@ -1855,7 +1847,7 @@ mod tests {
 
     /// Makes the pane of the fixture follow its pack, as a launch does; returns the link of the pane.
     fn follow(f: &Fixture) -> PathBuf {
-        let pack = f._dir.path().join("pack");
+        let pack = f.dir.path().join("pack");
         let kept = pointer::Pointer {
             pid: std::process::id(),
             rules: f.ctx.rules.clone(),
@@ -1875,7 +1867,7 @@ mod tests {
         let link = follow(&f);
         let run = |ctx: &Context, what: What| handle(ctx, &event(what)).expect("handled");
         assert_eq!(run(&f.ctx, What::UserPromptSubmit), Verdict::Continue);
-        put(&f._dir.path().join("pack"), "guards/git.toml", "[[guard]]\nname = \"no-rebase\"\ntool = \"shell\"\nprogram = \"git\"\nsubcommand = \"rebase\"\nreason = \"Ask the user.\"\n");
+        put(&f.dir.path().join("pack"), "guards/git.toml", "[[guard]]\nname = \"no-rebase\"\ntool = \"shell\"\nprogram = \"git\"\nsubcommand = \"rebase\"\nreason = \"Ask the user.\"\n");
         let Verdict::Say(note) = run(&f.ctx, What::UserPromptSubmit) else {
             panic!("the session is told that its rules changed");
         };
@@ -1886,7 +1878,7 @@ mod tests {
         assert_eq!(fs::read_link(&link).expect("link"), now);
         let later = Context {
             rules: now,
-            ..f.ctx.clone()
+            ..f.ctx
         };
         let rebase = What::PreToolUse(ToolCall::shell("git rebase main"));
         assert!(matches!(run(&later, rebase), Verdict::Refuse { .. }));
@@ -1902,7 +1894,7 @@ mod tests {
         run(What::UserPromptSubmit);
         run(post(ToolCall::file(Tool::Read, &f.playbook)));
         run(post(ToolCall::file(Tool::Edit, "src/lib.rs")));
-        put(&f._dir.path().join("pack"), "router.md", "ROUTER-TWO\n");
+        put(&f.dir.path().join("pack"), "router.md", "ROUTER-TWO\n");
         assert_eq!(run(What::UserPromptSubmit), Verdict::Continue);
         assert_eq!(status(&f).rules, f.ctx.rules.to_string_lossy());
         run(post(ToolCall::shell("cargo test")));
@@ -2068,7 +2060,7 @@ mod tests {
         assert_eq!(handle(&f.ctx, &failed).expect("handled"), Verdict::Continue);
         let status = status(&f);
         assert_eq!(status.state, PaneState::Idle);
-        let limit = status.limit.clone().expect("a limit");
+        let limit = status.limit.expect("a limit");
         assert_eq!(limit.resets_at, Some(1_795_493_400));
         assert_eq!(limit.kind.as_deref(), Some("five_hour"));
         assert!(limit.auto && !limit.manual && !limit.reset_seen);
@@ -2520,8 +2512,8 @@ mod tests {
 
     /// Writes the transcript of the fixture session and returns an event of that session that names it; a tool event is the call `toolu_1`.
     fn said(f: &Fixture, lines: &[&str], what: What) -> Event {
-        let path = f._dir.path().join("transcript.jsonl");
-        fs::write(&path, lines.join("\n") + "\n").expect("transcript");
+        let path = f.dir.path().join("transcript.jsonl");
+        fs::write(&path, format!("{}\n", lines.join("\n"))).expect("transcript");
         Event {
             transcript_path: Some(path.to_string_lossy().into_owned()),
             call_id: Some("toolu_1".to_string()),
@@ -2610,10 +2602,10 @@ mod tests {
                 .evidence
                 .iter()
                 .all(|record| !record.summary.contains("Goal")));
-            fs::remove_file(f._dir.path().join("transcript.jsonl")).expect("removed");
+            fs::remove_file(f.dir.path().join("transcript.jsonl")).expect("removed");
             let mut later = event(write_of("lib.rs"));
             later.transcript_path = Some(
-                f._dir
+                f.dir
                     .path()
                     .join("transcript.jsonl")
                     .to_string_lossy()

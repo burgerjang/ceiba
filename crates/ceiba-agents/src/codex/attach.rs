@@ -1,5 +1,7 @@
 //! Attaches rules to Codex: one `-c hooks.<Event>=…` argument for each event.
 
+use std::fmt::Write as _;
+
 use crate::attach::{hook_command, Target, EVENTS, HOOK_TIMEOUT_SECONDS};
 use crate::Attach;
 
@@ -15,7 +17,9 @@ fn toml_string(text: &str) -> String {
             '\r' => out.push_str("\\r"),
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
-            other if other.is_control() => out.push_str(&format!("\\u{:04X}", other as u32)),
+            other if other.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(other));
+            }
             other => out.push(other),
         }
     }

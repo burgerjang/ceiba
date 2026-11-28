@@ -393,8 +393,8 @@ impl Layer {
             let file_name = self.relative(&file);
             let lines = row_lines(&text, Rows::guards, parsed.guard.len());
             for (index, mut row) in parsed.guard.into_iter().enumerate() {
-                row.layer = self.name.clone();
-                row.file = file_name.clone();
+                row.layer.clone_from(&self.name);
+                row.file.clone_from(&file_name);
                 row.line = lines.get(index).copied().unwrap_or(0);
                 if row
                     .exec
@@ -471,7 +471,7 @@ impl Layer {
             if flow.name.trim().is_empty() {
                 flow.name = name;
             }
-            flow.layer = self.name.clone();
+            flow.layer.clone_from(&self.name);
             flow.file = self.relative(&file);
             let lines = row_lines(&text, Rows::stages, flow.stages.len());
             for (index, stage) in flow.stages.iter_mut().enumerate() {

@@ -572,7 +572,7 @@ impl Picker {
             Some(Row::Folder {
                 path, open: false, ..
             }) => self.open_folder(&path),
-            Some(Row::Folder { open: true, .. }) | Some(Row::Root) => self.step(true, 1),
+            Some(Row::Folder { open: true, .. } | Row::Root) => self.step(true, 1),
             Some(Row::Found { path, .. }) => self.reveal(&path),
             _ => {}
         }
@@ -595,7 +595,7 @@ impl Picker {
             }
             Some(Row::Root) => {
                 if let Some(parent) = self.root.parent().map(Path::to_path_buf) {
-                    self.root = parent.clone();
+                    self.root.clone_from(&parent);
                     self.open_folder(&parent);
                     self.cursor = self.root_row();
                 }
@@ -739,8 +739,9 @@ mod tests {
             .rows()
             .iter()
             .filter_map(|row| match row {
-                Row::Folder { name, guide, .. } => Some(format!("{guide}{name}")),
-                Row::Found { name, guide, .. } => Some(format!("{guide}{name}")),
+                Row::Folder { name, guide, .. } | Row::Found { name, guide, .. } => {
+                    Some(format!("{guide}{name}"))
+                }
                 Row::Note { guide, text } => Some(format!("{guide}{text}")),
                 _ => None,
             })
@@ -952,7 +953,7 @@ mod tests {
         assert_eq!(names(&picker), ["├─ infra", "└─ shop"]);
         press(&mut picker, KeyCode::Left);
         assert_eq!(picker.root, root);
-        assert_eq!(under(&picker), Some(root.clone()));
+        assert_eq!(under(&picker), Some(root));
         assert_eq!(
             names(&picker),
             [
@@ -999,7 +1000,7 @@ mod tests {
         assert_eq!(branch_of(&shop).as_deref(), Some("main"));
         assert_eq!(branch_of(&infra).as_deref(), Some("detached"));
         assert_eq!(branch_of(&root.join("side")), None);
-        let mut picker = Picker::new(root.clone(), root.clone(), Vec::new(), &shop);
+        let mut picker = Picker::new(root.clone(), root, Vec::new(), &shop);
         let branches: Vec<(String, Option<String>)> = picker
             .rows()
             .into_iter()

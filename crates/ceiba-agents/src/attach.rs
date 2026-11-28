@@ -181,7 +181,7 @@ mod tests {
                 ) && last.ends_with("Fix the rules or restart the pane."),
                 "{body}: {reason}"
             );
-            let notice = if body.starts_with("kill") { 1 } else { 0 };
+            let notice = usize::from(body.starts_with("kill"));
             assert!(
                 lines.len() <= 1 + notice,
                 "only the notice of dash about a killed program may come first: {body}: {reason}"

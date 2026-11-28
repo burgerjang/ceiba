@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use ceiba_core::launch::{Command, LaunchEnv};
@@ -186,7 +186,7 @@ impl Sources for Fake {
 }
 
 struct Fixture {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     _guard: MutexGuard<'static, ()>,
     app: App,
     launched: std::sync::Arc<Mutex<Vec<LaunchRequest>>>,
@@ -216,7 +216,9 @@ fn session(id: &str, agent: Agent, hours: i64) -> Session {
 }
 
 fn fixture() -> Fixture {
-    let guard = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let guard = ENV
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().expect("temp dir");
     std::env::set_var("CEIBA_STATE", dir.path().join("state.json"));
     std::env::set_var("CEIBA_HOME", dir.path().join("home"));
@@ -229,8 +231,8 @@ fn fixture() -> Fixture {
             session("b", Agent::Codex, 2),
             session("c", Agent::Claude, 40),
         ],
-        launched: launched.clone(),
-        flow_reads: flow_reads.clone(),
+        launched: Arc::clone(&launched),
+        flow_reads: Arc::clone(&flow_reads),
         accounts: Mutex::new(vec![AccountRow {
             agent: Agent::Claude,
             name: "work".to_string(),
@@ -242,7 +244,7 @@ fn fixture() -> Fixture {
         }]),
         warning: None,
         checked: None,
-        rules: rules.clone(),
+        rules: Arc::clone(&rules),
     };
     let mut app = App::new(
         dir.path().join("home"),
@@ -255,7 +257,7 @@ fn fixture() -> Fixture {
     app.user_home = user_home.clone();
     app.start_home = user_home;
     Fixture {
-        _dir: dir,
+        dir,
         _guard: guard,
         app,
         launched,
@@ -451,7 +453,7 @@ fn a_launch_with_pack_errors_says_so() {
     let app = &mut f.app;
     let broken = Fake {
         sessions: vec![session("a", Agent::Claude, 1)],
-        launched: f.launched.clone(),
+        launched: Arc::clone(&f.launched),
         flow_reads: std::sync::Arc::default(),
         accounts: Mutex::new(Vec::new()),
         warning: Some("the packs have errors; run `ceiba pack check` to see them".to_string()),
@@ -1036,7 +1038,7 @@ fn label_topic_archive_and_find_change_the_list() {
     assert!(screen(app).contains("archived · "), "{}", screen(app));
     press(app, KeyCode::Esc);
     assert!(app.dialog.is_none());
-    let saved = State::load_from(&f._dir.path().join("state.json"));
+    let saved = State::load_from(&f.dir.path().join("state.json"));
     assert_eq!(saved.label_for("a"), Some("Stripe"));
 }
 
@@ -1129,7 +1131,7 @@ fn two_marked_sessions_open_side_by_side_and_close_one_by_one() {
 #[test]
 fn a_handoff_starts_the_other_cli_with_a_note_and_links_the_sessions() {
     let mut f = fixture();
-    let transcript = f._dir.path().join("a.jsonl");
+    let transcript = f.dir.path().join("a.jsonl");
     std::fs::write(
         &transcript,
         "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"fix the login\"}}\n",
@@ -1722,7 +1724,7 @@ fn the_rules_of_a_closed_session_come_from_its_flow_file() {
             summary: "read the playbook".to_string(),
             at: "2026-11-22T10:00:00".to_string(),
             groups: Vec::new(),
-            outcome: Default::default(),
+            outcome: ceiba_rules::event::Outcome::default(),
             path: Some("/rules/playbooks/bug-fix.md".to_string()),
             doc: false,
             other: false,
@@ -2206,7 +2208,9 @@ fn y_shows_what_a_session_did_and_what_proves_it() {
         },
         outcome,
         path: (kind == Kind::Edit).then(|| summary.to_string()),
-        doc: summary.ends_with(".md"),
+        doc: Path::new(summary)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("md")),
         other: false,
         rel: None,
         tail: (outcome == Outcome::Passed)
@@ -2402,7 +2406,7 @@ fn the_first_screen_shows_what_ceiba_found_and_q_quits() {
 #[test]
 fn opening_a_session_of_a_topic_sends_the_new_work_of_its_peers_once() {
     let mut f = fixture();
-    let peer = f._dir.path().join("b.jsonl");
+    let peer = f.dir.path().join("b.jsonl");
     std::fs::write(&peer, "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"PEER-WORK-CHARLIE\"}]}}\n").expect("transcript");
     let app = &mut f.app;
     if let Some(session) = app.sessions.iter_mut().find(|session| session.id == "b") {
@@ -2804,7 +2808,11 @@ fn a_working_pane_counts_its_time_and_the_screen_moves_only_while_something_move
     );
     app.refresh_status();
     app.track();
-    app.panes[0].working_since = Some(std::time::Instant::now() - Duration::from_secs(72));
+    app.panes[0].working_since = Some(
+        std::time::Instant::now()
+            .checked_sub(Duration::from_secs(72))
+            .unwrap(),
+    );
     let shown = screen(app);
     assert!(shown.contains("working 1m 12s"), "{shown}");
     assert!(shown.contains("claude · working 1m 12s"), "{shown}");
@@ -2888,7 +2896,7 @@ fn a_limit_that_no_hook_reported_comes_from_the_end_of_the_transcript() {
     let app = &mut f.app;
     press(app, KeyCode::Enter);
     let before = Utc::now();
-    let transcript = f._dir.path().join("claude.jsonl");
+    let transcript = f.dir.path().join("claude.jsonl");
     let mut status = hook_status(app, 0, "a", PaneState::Working, before);
     status.transcript_path = Some(transcript.to_string_lossy().into_owned());
     write_status(app, 0, &status);
@@ -2922,7 +2930,7 @@ fn a_limit_that_no_hook_reported_comes_from_the_end_of_the_transcript() {
     let queued = format!(
         "{text}{{\"type\":\"user\",\"isSidechain\":false,\"promptSource\":\"system\",\"queueTranscriptOnly\":true,\"timestamp\":\"{at}\",\"message\":{{\"role\":\"user\",\"content\":\"a background task finished\"}}}}\n"
     );
-    let second = f._dir.path().join("claude-queued.jsonl");
+    let second = f.dir.path().join("claude-queued.jsonl");
     std::fs::write(&second, queued).expect("transcript");
     let mut later = hook_status(
         app,
@@ -3043,7 +3051,7 @@ fn the_reset_time_moves_to_ready_unless_the_usage_still_shows_the_window_full() 
     let unknown = Stopped {
         resets_at: None,
         kind: None,
-        ..stopped.clone()
+        ..stopped
     };
     assert_eq!(
         limit_state(&unknown, None, now),
@@ -3078,7 +3086,7 @@ fn an_auto_continue_after_a_reported_limit_stays_working_while_the_cli_answers()
     let app = &mut f.app;
     press(app, KeyCode::Enter);
     let now = Utc::now();
-    let transcript = f._dir.path().join("resumed.jsonl");
+    let transcript = f.dir.path().join("resumed.jsonl");
     let mut status = hook_status(app, 0, "a", PaneState::Idle, now);
     status.transcript_path = Some(transcript.to_string_lossy().into_owned());
     status.limit = Some(crate::hook::LimitStatus {

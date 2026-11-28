@@ -1,0 +1,4 @@
+# The BeautifulRust clippy settings (github.com/morganlinton/BeautifulRust, lints/clippy.toml): tests may unwrap, expect and print.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-print-in-tests = true

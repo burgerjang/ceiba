@@ -447,7 +447,7 @@ fn n_starts_a_claude_session_with_the_chosen_permission_and_label() {
     assert!(text.contains("▸1 ○ Smoke claude label"), "{text}");
 }
 
-/// `n` with the CLI moved to Codex starts Codex with the sandbox arguments, and its SessionStart hook writes the pane status.
+/// `n` with the CLI moved to Codex starts Codex with the sandbox arguments, and its `SessionStart` hook writes the pane status.
 #[test]
 fn n_starts_a_codex_session_whose_session_start_hook_reports() {
     let world = World::new().with_hooks();
@@ -948,7 +948,7 @@ fn p_on_the_list_shows_the_packs_and_no_flow_for_a_closed_session() {
     ceiba.expect_gone("waive the gate");
 }
 
-/// After the SessionStart hook of a Claude Code session, the rules dialog and the pane show its flow and stages.
+/// After the `SessionStart` hook of a Claude Code session, the rules dialog and the pane show its flow and stages.
 #[test]
 fn the_rules_dialog_shows_the_flow_after_the_claude_session_start_hook() {
     let world = two().with_hooks();

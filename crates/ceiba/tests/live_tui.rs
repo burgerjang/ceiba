@@ -39,7 +39,7 @@ fn run_codex(extra: &[&str]) -> (bool, bool, String) {
         pack.to_string_lossy().into_owned(),
         "--".to_string(),
     ];
-    args.extend(extra.iter().map(|arg| arg.to_string()));
+    args.extend(extra.iter().map(ToString::to_string));
     let mut set = vec![(
         "CEIBA_HOME".to_string(),
         home.to_string_lossy().into_owned(),
@@ -50,7 +50,7 @@ fn run_codex(extra: &[&str]) -> (bool, bool, String) {
     let command = Command {
         program: env!("CARGO_BIN_EXE_ceiba").to_string(),
         args,
-        cwd: work.clone(),
+        cwd: work,
         env: LaunchEnv {
             set,
             unset: Vec::new(),
@@ -92,7 +92,7 @@ fn run_codex(extra: &[&str]) -> (bool, bool, String) {
     let words = ["hook", "approve", "review", "trust", "untrusted"]
         .iter()
         .filter(|word| text.contains(*word))
-        .map(|word| word.to_string())
+        .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join(",");
     pty.kill();
@@ -212,7 +212,7 @@ fn live_claude_trust_answer() {
             .unwrap_or("")
             .trim()
             .to_string();
-        println!("sent {:?} -> selected line: {selected}", chunk);
+        println!("sent {chunk:?} -> selected line: {selected}");
     }
     std::thread::sleep(Duration::from_secs(3));
     println!("alive after answer: {}", pty.is_alive());

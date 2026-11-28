@@ -1,4 +1,8 @@
 //! An account's launch environment decides which login a CLI reads, checked against fake `claude` and `codex` CLIs.
+#![expect(
+    clippy::unwrap_used,
+    reason = "the helpers of an integration test fail the test by panicking"
+)]
 
 use ceiba_agents::launch::{launch_env, signed_out};
 use ceiba_core::accounts::Account;
@@ -64,7 +68,7 @@ fn run(mut command: Command) -> Option<String> {
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) if start.elapsed() < RUN_LIMIT => {
-                std::thread::sleep(Duration::from_millis(50))
+                std::thread::sleep(Duration::from_millis(50));
             }
             _ => {
                 let _ = child.kill();

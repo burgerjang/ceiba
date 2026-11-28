@@ -3,7 +3,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-/// Writes what the pane got, runs the SessionStart hook when `SMOKE_HOOKS=1`, prints the ready line and becomes `cat`.
+/// Writes what the pane got, runs the `SessionStart` hook when `SMOKE_HOOKS=1`, prints the ready line and becomes `cat`.
 const REPORT: &str = r#"
 out="$SMOKE_MARKERS/$CEIBA_PANE"
 hook=skipped

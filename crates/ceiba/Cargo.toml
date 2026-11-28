@@ -24,3 +24,6 @@ vt100 = { path = "../../vendor/vt100" }
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints]
+workspace = true

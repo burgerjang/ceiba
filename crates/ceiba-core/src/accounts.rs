@@ -214,7 +214,7 @@ pub fn reserve_fresh_account(
         // The create is exclusive, so two callers and a file, folder or link already there never share a home.
         match builder.create(&path) {
             Ok(()) => return Ok(account),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }
     }
@@ -966,7 +966,7 @@ mod registered_folder_tests {
         std::os::unix::fs::symlink(&home, &link).unwrap();
         let registered = vec![register_existing(&[], Agent::Codex, "first", &home).unwrap()];
 
-        for spelling in [home.clone(), scratch.path().join("./shared"), link] {
+        for spelling in [home, scratch.path().join("./shared"), link] {
             assert_eq!(
                 register_existing(&registered, Agent::Claude, "second", &spelling),
                 Err(AccountError::HomeTaken {

@@ -137,8 +137,7 @@ pub(crate) fn rows(reading: &Result<CodexLimits, ProbeError>) -> Vec<QuotaRow> {
                     let reached = c
                         .rate_limit_reached
                         .as_deref()
-                        .map(reached_label)
-                        .unwrap_or_else(|| "spend control reached".to_string());
+                        .map_or_else(|| "spend control reached".to_string(), reached_label);
                     detail = if detail.is_empty() {
                         reached
                     } else {
@@ -410,7 +409,7 @@ pub(crate) fn run_codex_app_server(
 fn kill_codex_app_server(child: &mut std::process::Child) {
     #[cfg(unix)]
     {
-        let pgid = child.id() as libc::pid_t;
+        let pgid = libc::pid_t::try_from(child.id()).expect("a process ID fits pid_t");
         // SAFETY: the child leads its own process group, so the group kill reaches only it and its helpers.
         unsafe {
             libc::killpg(pgid, libc::SIGKILL);
@@ -712,6 +711,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::limits::Limits;
     use serde_json::json;
+    use std::fmt::Write as _;
     use std::path::PathBuf;
     use std::time::SystemTime;
 
@@ -853,7 +853,7 @@ pub(crate) mod tests {
         assert_eq!(got.plan_type.as_deref(), Some("business"));
         assert_eq!(
             got.credit_balance,
-            Some(13587.356966495514),
+            Some(13_587.356_966_495_514),
             "balance arrives as a JSON string and must still parse"
         );
         assert!(got.has_any(), "a credit balance is worth showing");
@@ -863,14 +863,14 @@ pub(crate) mod tests {
     #[test]
     fn a_consumer_plan_snapshot_reports_percentage_windows() {
         let rl = json!({
-            "primary": { "used_percent": 63.2, "window_minutes": 300, "resets_at": 1785800000 },
+            "primary": { "used_percent": 63.2, "window_minutes": 300, "resets_at": 1_785_800_000 },
             "secondary": { "used_percent": 12.0, "window_minutes": 10080 },
             "plan_type": "plus"
         });
         let got = parse_codex_rate_limits(&rl);
         assert_eq!(got.primary, Some(63.2));
         assert_eq!(got.secondary, Some(12.0));
-        assert_eq!(got.primary_reset, Some(1785800000));
+        assert_eq!(got.primary_reset, Some(1_785_800_000));
         assert_eq!(got.secondary_reset, None);
         assert_eq!(got.primary_window_minutes, Some(300.0));
         assert_eq!(got.secondary_window_minutes, Some(10080.0));
@@ -880,14 +880,14 @@ pub(crate) mod tests {
     fn app_server_rate_limits_parse_camel_case_schema() {
         let rl = json!({
             "limitId": "codex",
-            "primary": { "usedPercent": 7, "windowDurationMins": 300, "resetsAt": 1790809200 },
-            "secondary": { "usedPercent": 55, "windowDurationMins": 10080, "resetsAt": 1790812800 },
+            "primary": { "usedPercent": 7, "windowDurationMins": 300, "resetsAt": 1_790_809_200 },
+            "secondary": { "usedPercent": 55, "windowDurationMins": 10080, "resetsAt": 1_790_812_800 },
             "credits": { "hasCredits": true, "unlimited": false, "balance": "206.69440960884094" },
             "individualLimit": {
                 "limit": "2000",
                 "used": "206.69440960884094",
                 "remainingPercent": 90,
-                "resetsAt": 1790812800
+                "resetsAt": 1_790_812_800
             },
             "planType": "business",
             "rateLimitReachedType": null,
@@ -899,13 +899,13 @@ pub(crate) mod tests {
         assert_eq!(got.secondary, Some(55.0));
         assert_eq!(got.primary_window_minutes, Some(300.0));
         assert_eq!(got.secondary_window_minutes, Some(10080.0));
-        assert_eq!(got.primary_reset, Some(1790809200));
-        assert_eq!(got.secondary_reset, Some(1790812800));
-        assert_eq!(got.credit_balance, Some(206.69440960884094));
+        assert_eq!(got.primary_reset, Some(1_790_809_200));
+        assert_eq!(got.secondary_reset, Some(1_790_812_800));
+        assert_eq!(got.credit_balance, Some(206.694_409_608_840_94));
         assert_eq!(got.individual_limit, Some(2000.0));
-        assert_eq!(got.individual_used, Some(206.69440960884094));
+        assert_eq!(got.individual_used, Some(206.694_409_608_840_94));
         assert_eq!(got.individual_remaining_percent, Some(90.0));
-        assert_eq!(got.individual_reset, Some(1790812800));
+        assert_eq!(got.individual_reset, Some(1_790_812_800));
         assert_eq!(got.limit_id.as_deref(), Some("codex"));
         assert_eq!(got.plan_type.as_deref(), Some("business"));
         assert_eq!(got.rate_limit_reached, None);
@@ -922,7 +922,7 @@ pub(crate) mod tests {
                 "limit": "2000",
                 "used": "206.69440960884094",
                 "remainingPercent": 90,
-                "resetsAt": 1790812800
+                "resetsAt": 1_790_812_800
             },
             "planType": "business",
             "rateLimitReachedType": null,
@@ -936,7 +936,7 @@ pub(crate) mod tests {
         assert_eq!(rows[0].detail, "206.7/2000");
         assert_eq!(
             rows[0].resets.as_deref(),
-            epoch_label_date_time(1790812800).as_deref()
+            epoch_label_date_time(1_790_812_800).as_deref()
         );
     }
 
@@ -1093,8 +1093,8 @@ done
     #[test]
     fn a_codex_window_keeps_the_reset_it_reported() {
         let rl = json!({
-            "primary": { "used_percent": 10.0, "window_minutes": 300, "resets_at": 1785800000 },
-            "secondary": { "used_percent": 93.0, "window_minutes": 10080, "resets_at": 1786406400 },
+            "primary": { "used_percent": 10.0, "window_minutes": 300, "resets_at": 1_785_800_000 },
+            "secondary": { "used_percent": 93.0, "window_minutes": 10080, "resets_at": 1_786_406_400 },
             "plan_type": "plus"
         });
         let rows = only_codex(parse_codex_rate_limits(&rl)).quota_rows();
@@ -1105,13 +1105,13 @@ done
         assert_eq!(weekly.used_percent, Some(93.0));
         assert_eq!(
             weekly.resets.as_deref(),
-            epoch_label_date_time(1786406400).as_deref(),
+            epoch_label_date_time(1_786_406_400).as_deref(),
             "{weekly:?}"
         );
         let five_h = rows.iter().find(|r| r.label == "codex 5h").expect("5h row");
         assert_eq!(
             five_h.resets.as_deref(),
-            epoch_label_date_time(1785800000).as_deref(),
+            epoch_label_date_time(1_785_800_000).as_deref(),
             "{five_h:?}"
         );
     }
@@ -1224,16 +1224,18 @@ done
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("rollout-x.jsonl");
         let mut body = String::new();
-        body.push_str(&format!(
-            "{}\n",
+        let _ = writeln!(
+            body,
+            "{}",
             json!({"payload":{"rate_limits":{"plan_type":"STALE"}}})
-        ));
+        );
         body.push_str(&"x".repeat(2 * ROLLOUT_TAIL_BYTES as usize));
         body.push('\n');
-        body.push_str(&format!(
-            "{}\n",
+        let _ = writeln!(
+            body,
+            "{}",
             json!({"payload":{"rate_limits":{"plan_type":"FRESH","primary":{"used_percent":9.0}}}})
-        ));
+        );
         std::fs::write(&f, body).unwrap();
 
         let tail = read_tail(&f, ROLLOUT_TAIL_BYTES).unwrap();

@@ -278,7 +278,9 @@ pub fn merge(layers: Vec<Layer>) -> Rules {
             }
         }
         if layer.manifest.fallback_flow.is_some() {
-            rules.fallback_flow = layer.manifest.fallback_flow.clone();
+            rules
+                .fallback_flow
+                .clone_from(&layer.manifest.fallback_flow);
         }
         rules.layers.push(LayerInfo {
             name: by,
@@ -442,9 +444,12 @@ mod tests {
         write(
             &base,
             "guards/git.toml",
-            &(guard("no-force-push", "git")
-                + &guard("no-force-push", "hg")
-                + &guard("no-hard-reset", "git")),
+            &[
+                guard("no-force-push", "git"),
+                guard("no-force-push", "hg"),
+                guard("no-hard-reset", "git"),
+            ]
+            .concat(),
         );
         write(
             &base,

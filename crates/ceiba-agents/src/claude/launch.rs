@@ -69,7 +69,7 @@ pub(crate) fn config_env(config_dir: Option<&Path>) -> LaunchEnv {
                 )]
             })
             .unwrap_or_default(),
-        unset: AMBIENT.iter().map(|name| name.to_string()).collect(),
+        unset: AMBIENT.iter().map(ToString::to_string).collect(),
     };
     // Setting `~/.claude` explicitly selects a different, path-hashed Keychain service, so the default unsets it.
     if config_dir.is_none() {

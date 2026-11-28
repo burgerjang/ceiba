@@ -63,7 +63,7 @@ fn patch_paths(patch: &str) -> Vec<String> {
 }
 
 /// How the tool call of a `PostToolUse` input ended, read from the session file of Codex.
-pub(crate) fn outcome(common: &Common) -> Outcome {
+pub(crate) fn outcome(common: &Common<'_>) -> Outcome {
     let (Some(transcript), Some(id)) = (
         common.transcript_path.as_deref(),
         common.text("tool_use_id"),

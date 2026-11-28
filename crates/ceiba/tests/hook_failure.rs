@@ -13,7 +13,7 @@ struct Pane {
     root: PathBuf,
     env: Vec<(String, String)>,
     data: PathBuf,
-    pane: String,
+    id: String,
     work: PathBuf,
 }
 
@@ -66,7 +66,7 @@ fn pane_with(root: &Path, cli: &str, packs: &[&Path]) -> Pane {
         root: root.to_path_buf(),
         env,
         data: root.join("data"),
-        pane,
+        id: pane,
         work,
     }
 }
@@ -132,7 +132,7 @@ impl Pane {
     }
 
     fn status(&self) -> Value {
-        let path = self.data.join("run").join(&self.pane).join("status.json");
+        let path = self.data.join("run").join(&self.id).join("status.json");
         serde_json::from_slice(&std::fs::read(path).expect("status.json")).expect("JSON")
     }
 
@@ -345,7 +345,7 @@ fn a_status_file_that_cannot_be_written_does_not_block_an_allowed_call() {
         None,
     );
     assert!(start.status.success(), "{start:?}");
-    let run = pane.data.join("run").join(&pane.pane);
+    let run = pane.data.join("run").join(&pane.id);
     set_mode(&run, 0o500);
     let allowed = pane.hook("claude", "PreToolUse", &pane.bash("rm build.log"), None);
     let refused = pane.hook("claude", "PreToolUse", &pane.bash("git push --force"), None);

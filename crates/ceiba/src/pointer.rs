@@ -1,5 +1,6 @@
 //! The rules of one pane: the snapshot it was started on, the snapshot its hooks read now, and the link that leads to it.
 
+use std::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -144,11 +145,11 @@ fn note(changed: &[String], agents: bool, link: &Path, router: Option<&str>) -> 
     let mut out = String::from(
         "Ceiba: the rules of this session changed while it ran. From this prompt on, its guards, flows, playbooks and skills are the new ones.\n",
     );
-    out.push_str(&format!("Changed: {}.\n", changed.join(", ")));
-    out.push_str(&format!(
-        "Read a changed playbook or skill again before you follow it. Its file is under `{}`, at the same path as before.\n",
+    let _ = writeln!(out, "Changed: {}.", changed.join(", "));
+    let _ = writeln!(out,
+        "Read a changed playbook or skill again before you follow it. Its file is under `{}`, at the same path as before.",
         link.display()
-    ));
+    );
     if agents {
         out.push_str("An agent changed too. This session keeps the agents it started with until the user opens it again.\n");
     }
