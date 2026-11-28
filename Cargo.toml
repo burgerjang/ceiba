@@ -61,6 +61,8 @@ implicit_hasher = "allow"
 items_after_statements = "allow"
 many_single_char_names = "allow"
 module_name_repetitions = "allow"
+# A leaf module is named after its main item, so app::app holds App.
+module_inception = "allow"
 must_use_candidate = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"

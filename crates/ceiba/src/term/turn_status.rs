@@ -1,6 +1,6 @@
 //! Follows the turn events of a Codex JSONL rollout to tell whether a turn is working, idle, completed or stopped on a usage limit.
 
-use crate::limit::LimitHit;
+use ceiba_agents::claude::limit_hit::LimitHit;
 use serde_json::Value;
 use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek, SeekFrom};

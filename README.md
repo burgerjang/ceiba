@@ -493,12 +493,12 @@ Ceiba keeps its data in `~/.ceiba`. Set `CEIBA_HOME` to use another folder. Ceib
 |---|---|
 | `crates/ceiba-core` | The session model, discovery scope and catalog, the account registry, the list state, prompts, private files |
 | `crates/ceiba-rules` | Packs, merge, snapshots, the session text, guards, the shell parser, flows, `pack check` |
-| `crates/ceiba-agents` | Everything that differs between the CLIs, one folder each (`claude/`, `codex/`): transcripts, launch, attach, hook input, auth, usage probes. A new CLI is a new folder that implements `AgentCli` |
-| `crates/ceiba` | The binary: subcommands (`cli/`), the hook (`hook.rs`), the screen (`app/`, with `app/settings.rs`), the terminal layer (`term/`), usage limits (`limit.rs`), hand-off, sync, status line |
+| `crates/ceiba-agents` | Everything that differs between the CLIs, one folder each (`claude/`, `codex/`): transcripts, launch, attach, hook input, auth, usage probes, usage limits in a transcript (`claude/limit_hit.rs`). Release checks of both CLIs are in `updates.rs`. A new CLI is a new folder that implements `AgentCli` |
+| `crates/ceiba` | The binary: subcommands (`cli/`), the hook (`hook.rs`), the screen (`app/`: `App` in `app/app.rs`, settings in `app/settings.rs`), the terminal layer (`term/`), hand-off, sync, status line |
 | `vendor/vt100` | The terminal emulator the panes use, outside the workspace |
 | `pack/` | The built-in pack. `crates/ceiba/build.rs` puts it into the binary |
 
-Run the same gate as CI before you push:
+Lints live in `[workspace.lints]` of `Cargo.toml` and in `clippy.toml`, taken from [BeautifulRust](https://github.com/morganlinton/BeautifulRust). Run the same gate as CI before you push:
 
 ```sh
 cargo fmt --all -- --check

@@ -1,6 +1,6 @@
 //! Claude Code transcripts: `~/.claude/projects/<project folder>/<sessionId>.jsonl`, usage summed once per assistant message.
 
-use crate::sessions::transcript::{
+use crate::transcript::{
     bounded_records, clean_title, every_record, extract_intent, gather_jsonl, handoff_source,
     human_prompt_text, looks_like_subagent_title, metadata_windows, parse_ts, IDENTITY_READ_BYTES,
     METADATA_HEAD_BYTES,
@@ -522,7 +522,7 @@ fn decode_claude_cwd(dir: Option<&Path>) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sessions::transcript::METADATA_TAIL_BYTES;
+    use crate::transcript::METADATA_TAIL_BYTES;
 
     fn parse_claude_file(path: &Path, cwd_override: Option<&Path>) -> Option<Session> {
         parse_claude_file_mode(path, cwd_override, ParseMode::Full)

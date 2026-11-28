@@ -126,7 +126,7 @@ fn a_stop_failure_on_the_usage_limit_reaches_the_status_file_through_the_hook_li
     let transcript = root.join("transcript.jsonl");
     std::fs::write(
         &transcript,
-        include_str!("fixtures/limit/claude_limit.jsonl"),
+        include_str!("../../ceiba-agents/tests/fixtures/limit/claude_limit.jsonl"),
     )
     .expect("transcript");
     let prompt = run_hook(

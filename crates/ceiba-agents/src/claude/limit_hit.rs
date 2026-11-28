@@ -390,9 +390,9 @@ impl ClaudeWatch {
 mod tests {
     use super::*;
 
-    const LIMIT: &str = include_str!("../tests/fixtures/limit/claude_limit.jsonl");
-    const TEXT_ONLY: &str = include_str!("../tests/fixtures/limit/claude_limit_text_only.jsonl");
-    const RESUMED: &str = include_str!("../tests/fixtures/limit/claude_auto_resumed.jsonl");
+    const LIMIT: &str = include_str!("../../tests/fixtures/limit/claude_limit.jsonl");
+    const TEXT_ONLY: &str = include_str!("../../tests/fixtures/limit/claude_limit_text_only.jsonl");
+    const RESUMED: &str = include_str!("../../tests/fixtures/limit/claude_auto_resumed.jsonl");
 
     fn utc(text: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(text)

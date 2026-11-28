@@ -398,14 +398,16 @@ fn limit_of(
     transcript: Option<&str>,
     now: &str,
 ) -> Option<LimitStatus> {
-    let hit = transcript.and_then(|path| crate::limit::scan_claude_file(Path::new(path)).hit);
-    let named = message.filter(|text| crate::limit::is_limit_text(text));
+    let hit = transcript
+        .and_then(|path| ceiba_agents::claude::limit_hit::scan_claude_file(Path::new(path)).hit);
+    let named = message.filter(|text| ceiba_agents::claude::limit_hit::is_limit_text(text));
     if hit.is_none() && named.is_none() {
         return None;
     }
     let at = chrono::DateTime::parse_from_rfc3339(now)
         .map_or_else(|_| chrono::Utc::now(), |at| at.with_timezone(&chrono::Utc));
-    let from_text = named.and_then(|text| crate::limit::reset_from_text(text, at));
+    let from_text =
+        named.and_then(|text| ceiba_agents::claude::limit_hit::reset_from_text(text, at));
     Some(LimitStatus {
         error: error.to_string(),
         kind: hit.as_ref().and_then(|hit| hit.kind.clone()),
@@ -2049,7 +2051,7 @@ mod tests {
         let f = fixture(Agent::Claude);
         let path = transcript(
             &f,
-            include_str!("../tests/fixtures/limit/claude_limit.jsonl"),
+            include_str!("../../ceiba-agents/tests/fixtures/limit/claude_limit.jsonl"),
         );
         handle(&f.ctx, &event(What::UserPromptSubmit)).expect("handled");
         let mut failed = event(What::StopFailure {

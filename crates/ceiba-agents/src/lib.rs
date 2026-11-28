@@ -9,6 +9,8 @@ pub mod hook;
 pub mod launch;
 pub mod limits;
 pub mod sessions;
+pub(crate) mod transcript;
+pub mod updates;
 
 use std::io;
 

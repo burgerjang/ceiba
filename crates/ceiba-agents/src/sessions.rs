@@ -1,7 +1,5 @@
 //! Session discovery and the catalog over the Claude Code and Codex stores together.
 
-pub(crate) mod transcript;
-
 use crate::claude::discovery::ClaudeStore;
 use crate::codex::discovery::CodexStore;
 use anyhow::Result;
@@ -58,7 +56,7 @@ const MODEL_TAIL_BYTES: u64 = 512 * 1024;
 
 /// The model and effort of the latest turn in the last bytes of `session`'s transcript; `None` before the CLI has answered.
 pub fn model_in_use(session: &Session) -> io::Result<Option<ModelInUse>> {
-    let lines = transcript::tail_lines(&session.file, MODEL_TAIL_BYTES)?;
+    let lines = crate::transcript::tail_lines(&session.file, MODEL_TAIL_BYTES)?;
     let of_record = match session.agent {
         Agent::Claude => crate::claude::discovery::model_in_record,
         Agent::Codex => crate::codex::discovery::model_in_record,

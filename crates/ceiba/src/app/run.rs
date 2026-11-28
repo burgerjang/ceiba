@@ -258,7 +258,7 @@ fn run_loop(terminal: &mut Terminal<CrosstermBackend<FrameSink>>, app: &mut App)
     let mut dirty = true;
     let mut drawn_motion = app.motion_key();
     let events = read_events();
-    let mut updates = crate::cli_update::Checker::start().ok();
+    let mut updates = ceiba_agents::updates::Checker::start().ok();
     let trace = std::env::var_os("CEIBA_KEY_TRACE")
         .filter(|path| !path.is_empty())
         .and_then(|path| ceiba_core::private::open_private(std::path::Path::new(&path), true).ok());
@@ -333,7 +333,7 @@ fn run_loop(terminal: &mut Terminal<CrosstermBackend<FrameSink>>, app: &mut App)
             updates = None;
             let notes: Vec<String> = results
                 .iter()
-                .filter_map(crate::cli_update::notice)
+                .filter_map(ceiba_agents::updates::notice)
                 .collect();
             if !notes.is_empty() {
                 app.notice_later(notes.join(" · "));

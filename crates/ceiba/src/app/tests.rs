@@ -288,7 +288,7 @@ fn ctrl(app: &mut App, c: char) {
 fn screen(app: &App) -> String {
     let mut terminal = Terminal::new(TestBackend::new(140, 30)).expect("terminal");
     terminal
-        .draw(|frame| super::run::draw(app, frame))
+        .draw(|frame| crate::app::run::draw(app, frame))
         .expect("draw");
     let buffer = terminal.backend().buffer();
     let mut out = String::new();
@@ -2903,7 +2903,7 @@ fn a_limit_that_no_hook_reported_comes_from_the_end_of_the_transcript() {
     let at = (before + chrono::Duration::seconds(2))
         .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let reset = before.timestamp() + 7200;
-    let text = include_str!("../../tests/fixtures/limit/claude_limit.jsonl")
+    let text = include_str!("../../../ceiba-agents/tests/fixtures/limit/claude_limit.jsonl")
         .replace("2026-11-23T23:46:29.008Z", &at)
         .replace("2026-11-23T23:46:29.011Z", &at)
         .replace("1795493400", &reset.to_string());
@@ -3102,7 +3102,7 @@ fn an_auto_continue_after_a_reported_limit_stays_working_while_the_cli_answers()
         (now + chrono::Duration::seconds(seconds))
             .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
     };
-    let text = include_str!("../../tests/fixtures/limit/claude_auto_resumed.jsonl")
+    let text = include_str!("../../../ceiba-agents/tests/fixtures/limit/claude_auto_resumed.jsonl")
         .replace("2026-11-23T23:46:29.008Z", &stamp(1))
         .replace("2026-11-23T23:46:29.011Z", &stamp(1))
         .replace("2026-11-24T04:12:31.000Z", &stamp(2));
@@ -3216,7 +3216,7 @@ fn traced_flow() -> ceiba_rules::flow::FlowState {
 fn screen_at(app: &App, cols: u16, rows: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(cols, rows)).expect("terminal");
     terminal
-        .draw(|frame| super::run::draw(app, frame))
+        .draw(|frame| crate::app::run::draw(app, frame))
         .expect("draw");
     let buffer = terminal.backend().buffer();
     let mut out = String::new();

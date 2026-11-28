@@ -1,6 +1,6 @@
 //! Codex rollouts: `~/.codex/sessions/YYYY/MM/DD/rollout-<iso>-<uuid>.jsonl`, `session_meta` first, cumulative tokens near EOF.
 
-use crate::sessions::transcript::{
+use crate::transcript::{
     bounded_records, extract_intent, gather_jsonl, handoff_source, human_prompt_text,
     is_boilerplate_title, looks_like_subagent_title, metadata_windows, parse_ts,
     strip_prompt_context, HEAD_LINES, IDENTITY_READ_BYTES, METADATA_HEAD_BYTES,
@@ -506,7 +506,7 @@ fn codex_uuid_from_filename(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sessions::transcript::METADATA_TAIL_BYTES;
+    use crate::transcript::METADATA_TAIL_BYTES;
     use std::fmt::Write as _;
 
     #[test]
