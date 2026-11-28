@@ -11,6 +11,8 @@ exclude = ["vendor/vt100"]
 [workspace.package]
 edition = "2021"
 version = "0.0.1"
+# The oldest Rust that builds Ceiba; clippy suggests no API newer than this.
+rust-version = "1.94"
 license = "MIT"
 
 [workspace.dependencies]
@@ -52,6 +54,8 @@ too_many_lines = "allow"
 fn_params_excessive_bools = "allow"
 struct_excessive_bools = "allow"
 similar_names = "allow"
+# assert!(x.is_empty()) reads clearer than assert_eq!(x, [] as [T; 0]).
+assert_is_empty = "allow"
 # A short closure reads better than a long path to the method.
 redundant_closure_for_method_calls = "allow"
 # An error handler for map_err takes the error by value, and the app uses the default hasher everywhere.

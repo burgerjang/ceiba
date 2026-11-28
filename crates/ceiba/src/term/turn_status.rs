@@ -62,14 +62,12 @@ impl TurnStatusReader {
     }
 
     fn with_start(file: PathBuf, from_start: bool) -> Self {
-        let (identity, offset) = fs::metadata(&file)
-            .map(|metadata| {
-                (
-                    Some(FileIdentity::from(&metadata)),
-                    if from_start { 0 } else { metadata.len() },
-                )
-            })
-            .unwrap_or((None, 0));
+        let (identity, offset) = fs::metadata(&file).map_or((None, 0), |metadata| {
+            (
+                Some(FileIdentity::from(&metadata)),
+                if from_start { 0 } else { metadata.len() },
+            )
+        });
         Self {
             file,
             identity,

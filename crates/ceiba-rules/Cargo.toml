@@ -1,6 +1,7 @@
 [package]
 name = "ceiba-rules"
 edition.workspace = true
+rust-version.workspace = true
 version.workspace = true
 license.workspace = true
 description = "CLI-agnostic rules for Ceiba: packs, guards and flows."

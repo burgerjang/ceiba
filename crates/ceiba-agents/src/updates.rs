@@ -696,7 +696,7 @@ mod tests {
         fake.cli(Agent::Codex, "codex-cli 0.1.0");
         fake.npm_latest("2.1.0", "0.2.0");
         fake.check(Agent::Codex).unwrap();
-        age_cache(&fake.root(), Agent::Codex, Duration::from_secs(11 * 60));
+        age_cache(&fake.root(), Agent::Codex, Duration::from_mins(11));
         fake.cli(Agent::Codex, "codex-cli 0.2.0");
         let again = fake.check(Agent::Codex).unwrap();
         assert_eq!(again.installed, "0.2.0");

@@ -454,8 +454,7 @@ impl Pty {
     pub fn bracketed_paste_enabled(&self) -> bool {
         self.parser
             .lock()
-            .map(|parser| parser.screen().bracketed_paste())
-            .unwrap_or(false)
+            .is_ok_and(|parser| parser.screen().bracketed_paste())
     }
 
     /// Paste text; with bracketed paste on, the paste markers wrap it, so a newline inserts a line and does not submit.
@@ -477,8 +476,7 @@ impl Pty {
     pub fn mouse_wanted(&self) -> bool {
         self.parser
             .lock()
-            .map(|p| p.screen().mouse_protocol_mode() != vt100::MouseProtocolMode::None)
-            .unwrap_or(false)
+            .is_ok_and(|p| p.screen().mouse_protocol_mode() != vt100::MouseProtocolMode::None)
     }
 
     /// Send one mouse event in the child's encoding: `cb` is 0, 1, 2 for a button, 64 or 65 for the wheel, 3 for none; `col` and `row` are 1-based in the pane.

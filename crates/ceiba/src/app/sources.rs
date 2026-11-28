@@ -374,11 +374,7 @@ fn with_tokens(
     mut sessions: Vec<Session>,
 ) -> Vec<Session> {
     let measured_slot = &meter.measured;
-    let size = |session: &Session| {
-        std::fs::metadata(&session.file)
-            .map(|meta| meta.len())
-            .unwrap_or(0)
-    };
+    let size = |session: &Session| std::fs::metadata(&session.file).map_or(0, |meta| meta.len());
     let stale = match measured_slot.lock() {
         Ok(measured) => fill_tokens(&measured, wanted, &mut sessions, size),
         Err(_) => Vec::new(),
@@ -420,9 +416,7 @@ fn with_tokens(
 }
 
 fn measure_one(meter: &Meter, session: &Session) {
-    let len = std::fs::metadata(&session.file)
-        .map(|meta| meta.len())
-        .unwrap_or(0);
+    let len = std::fs::metadata(&session.file).map_or(0, |meta| meta.len());
     let Ok(snapshot) = ceiba_agents::sessions::measure_usage(session) else {
         return;
     };
@@ -575,11 +569,8 @@ impl Sources for DiskSources {
         if !self.fresh.swap(false, Ordering::SeqCst) {
             return false;
         }
-        let size = |session: &Session| {
-            std::fs::metadata(&session.file)
-                .map(|meta| meta.len())
-                .unwrap_or(0)
-        };
+        let size =
+            |session: &Session| std::fs::metadata(&session.file).map_or(0, |meta| meta.len());
         if let Ok(measured) = self.measured.lock() {
             fill_tokens(&measured, &HashSet::new(), sessions, size);
             for session in sessions.iter() {

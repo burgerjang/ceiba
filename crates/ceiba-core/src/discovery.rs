@@ -309,8 +309,7 @@ where
         return Vec::new();
     }
     let threads = std::thread::available_parallelism()
-        .map(std::num::NonZero::get)
-        .unwrap_or(4)
+        .map_or(4, std::num::NonZero::get)
         .min(items.len());
     let chunk = items.len().div_ceil(threads);
     let f = &f;

@@ -70,9 +70,7 @@ fn run_codex(extra: &[&str]) -> (bool, bool, String) {
     let started = Instant::now();
     let mut status = None;
     while started.elapsed() < Duration::from_secs(90) {
-        let panes = std::fs::read_dir(home.join("run"))
-            .map(|read| read.flatten().count())
-            .unwrap_or(0);
+        let panes = std::fs::read_dir(home.join("run")).map_or(0, |read| read.flatten().count());
         if panes > 0 {
             let pane = std::fs::read_dir(home.join("run"))
                 .expect("run")
@@ -196,8 +194,7 @@ fn live_claude_trust_answer() {
     let mode = pty
         .parser()
         .lock()
-        .map(|parser| parser.screen().application_cursor())
-        .unwrap_or(false);
+        .is_ok_and(|parser| parser.screen().application_cursor());
     println!("asked={asked} application_cursor={mode}");
     let keys = std::env::var("CEIBA_DEBUG_KEYS")
         .expect("CEIBA_DEBUG_KEYS")

@@ -101,7 +101,7 @@ fn real_homes_scan_counts_next_to_transcript_files() {
             if scanned_files.contains(file.as_path()) {
                 continue;
             }
-            let category = if std::fs::metadata(file).map(|m| m.len()).unwrap_or(0) == 0 {
+            let category = if std::fs::metadata(file).map_or(0, |m| m.len()) == 0 {
                 "empty file"
             } else if !has_session_record(file) {
                 "no session record"
