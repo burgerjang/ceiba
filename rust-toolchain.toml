@@ -1,0 +1,5 @@
+# The Rust that CI and the release builds use; change it on purpose, so that a new clippy cannot fail an unrelated push.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

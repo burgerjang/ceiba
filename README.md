@@ -498,7 +498,7 @@ Ceiba keeps its data in `~/.ceiba`. Set `CEIBA_HOME` to use another folder. Ceib
 | `vendor/vt100` | The terminal emulator the panes use, outside the workspace |
 | `pack/` | The built-in pack. `crates/ceiba/build.rs` puts it into the binary |
 
-Ceiba builds with Rust 1.94 or later (`rust-version` in `Cargo.toml`), and CI checks with the latest stable. Lints live in `[workspace.lints]` of `Cargo.toml` and in `clippy.toml`, taken from [BeautifulRust](https://github.com/morganlinton/BeautifulRust). Run the same gate as CI before you push:
+Ceiba builds with Rust 1.94 or later (`rust-version` in `Cargo.toml`). CI and the release builds use the Rust that `rust-toolchain.toml` names; raise it on purpose and fix what the new clippy finds in the same commit. Lints live in `[workspace.lints]` of `Cargo.toml` and in `clippy.toml`, taken from [BeautifulRust](https://github.com/morganlinton/BeautifulRust). Run the same gate as CI before you push:
 
 ```sh
 cargo fmt --all -- --check
